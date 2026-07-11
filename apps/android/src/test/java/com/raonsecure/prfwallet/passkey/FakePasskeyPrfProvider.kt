@@ -8,6 +8,9 @@ internal class FakePasskeyPrfProvider(
 ) : PasskeyPrfProvider {
   private val fixtureOutput = fixtureOutput.copyOf()
 
+  override suspend fun prfCapability(rpId: String): PasskeyPrfCapability =
+    PasskeyPrfCapability.SUPPORTED
+
   override suspend fun deriveLocalKey(
     request: PasskeyPrfRequest,
     parameters: PrfKeyDerivationParameters,
@@ -18,7 +21,7 @@ internal class FakePasskeyPrfProvider(
     val pseudorandomKey = hmac(salt, fixtureOutput)
     return try {
       val keyBytes = expand(pseudorandomKey, info, parameters.outputByteCount)
-      val key = SecretKeySpec(keyBytes, HMAC_SHA256)
+      val key = SecretKeySpec(keyBytes, AES)
       keyBytes.fill(0)
       LocalDerivedKey(key)
     } finally {
@@ -56,6 +59,7 @@ internal class FakePasskeyPrfProvider(
   private fun ByteArray.ifEmptyCopy(size: Int): ByteArray = if (isEmpty()) ByteArray(size) else this
 
   private companion object {
+    const val AES = "AES"
     const val HASH_BYTE_COUNT = 32
     const val HMAC_SHA256 = "HmacSHA256"
   }

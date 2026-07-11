@@ -1,0 +1,158 @@
+package com.raonsecure.prfwallet.passkey
+
+class AndroidWalletLocalCrypto(
+  private val prfProvider: PasskeyPrfProvider,
+  private val versionStore: SecureWalletVersionStore,
+  private val randomSource: WalletRandomSource = SecureRandomWalletRandomSource(),
+  private val serverVerifyPayloadBuilder: ServerVerifyPayloadBuilder = ServerVerifyPayloadBuilder(),
+) {
+  suspend fun runPrfSelfTest(request: PrfSelfTestRequest): PrfSelfTestResult {
+    ensurePrfAllowed(request.rpId)
+    prfProvider.deriveLocalKey(
+      request = PasskeyPrfRequest(request.credentialId, request.prfInputBase64Url),
+      parameters =
+        PrfKeyDerivationParameters(
+          salt = walletSha256("wallet-prf-self-test:v1${request.rpId}".encodeToByteArray()),
+          info = "wallet-prf-self-test:v1${request.rpId}${request.credentialId}".encodeToByteArray(),
+        ),
+    )
+    return PrfSelfTestResult(
+      credentialId = request.credentialId,
+      serverVerifyPayload =
+        serverVerifyPayloadBuilder.build(request.assertionCredentialJson, ServerVerifyCeremony.ASSERTION),
+    )
+  }
+
+  suspend fun createWallet(request: WalletCreateRequest): PersistedWalletBlob {
+    ensurePrfAllowed(request.rpId)
+    validateRandoms(request.clientRandom, request.serverRandom)
+    val walletDek = randomSource.nextBytes(AES_256_KEY_BYTES)
+    val blobNonce = randomSource.nextBytes(AES_GCM_NONCE_BYTES)
+    val wrapNonce = randomSource.nextBytes(AES_GCM_NONCE_BYTES)
+    try {
+      requireWalletLength(walletDek, AES_256_KEY_BYTES, WalletLocalCryptoErrorCode.INVALID_WALLET_DEK_LENGTH)
+      requireWalletLength(blobNonce, AES_GCM_NONCE_BYTES, WalletLocalCryptoErrorCode.INVALID_NONCE_LENGTH)
+      requireWalletLength(wrapNonce, AES_GCM_NONCE_BYTES, WalletLocalCryptoErrorCode.INVALID_NONCE_LENGTH)
+      val prfInput = derivePrfInput(request)
+      val blobAad = walletBlobAad(request)
+      val localKek = deriveLocalKek(request, prfInput)
+      val wrapAad = dekWrappingAad(request, prfInput, localKek.infoHash)
+      val encryptedBlob =
+        walletAesGcmEncrypt(walletDek, blobNonce, blobAad.canonical.encodeToByteArray(), request.walletPlaintext)
+      val wrappedDek = localKek.key.encryptAesGcm(wrapNonce, wrapAad.canonical.encodeToByteArray(), walletDek)
+      val persisted = persistedWallet(request, encryptedBlob, blobNonce, blobAad, wrappedDek, wrapNonce, wrapAad, prfInput, localKek.info)
+      versionStore.recordSeenWalletVersion(request.walletId, request.walletVersion)
+      return persisted
+    } finally {
+      walletDek.fill(0)
+      blobNonce.fill(0)
+      wrapNonce.fill(0)
+    }
+  }
+
+  suspend fun unlockWallet(request: WalletUnlockRequest): ByteArray {
+    rejectRollback(request.walletId, request.persistedWallet.walletVersion)
+    ensurePrfAllowed(request.rpId)
+    validateRandoms(request.clientRandom, request.serverRandom)
+    val wrapping = request.persistedWallet.keyWrapping
+    if (wrapping.credentialId != request.credentialId) {
+      throw WalletLocalCryptoException(WalletLocalCryptoErrorCode.CREDENTIAL_WRAPPING_NOT_FOUND)
+    }
+    if (wrapping.wrappingVersion != request.wrappingVersion) {
+      throw WalletLocalCryptoException(WalletLocalCryptoErrorCode.WRAPPING_VERSION_MISMATCH)
+    }
+    val prfInput = derivePrfInput(request)
+    if (wrapping.prfInputBase64Url != walletBase64Encode(prfInput)) {
+      throw WalletLocalCryptoException(WalletLocalCryptoErrorCode.CREDENTIAL_PRF_INPUT_MISMATCH)
+    }
+    val localKek = deriveLocalKek(request, prfInput)
+    val walletDek = unwrapWalletDek(request, prfInput, localKek)
+    try {
+      val blobAad = walletBlobAad(request)
+      if (walletBase64Encode(blobAad.hash) != request.persistedWallet.encryptedBlobAadBase64Url) {
+        throw WalletLocalCryptoException(WalletLocalCryptoErrorCode.AUTHENTICATION_FAILED)
+      }
+      val plaintext =
+        walletAesGcmDecrypt(
+          walletDek,
+          walletBase64Decode(request.persistedWallet.encryptedBlobNonceBase64Url),
+          blobAad.canonical.encodeToByteArray(),
+          walletBase64Decode(request.persistedWallet.encryptedWalletBlobBase64Url),
+        )
+      versionStore.recordSeenWalletVersion(request.walletId, request.persistedWallet.walletVersion)
+      return plaintext
+    } finally {
+      walletDek.fill(0)
+    }
+  }
+
+  private fun rejectRollback(walletId: String, walletVersion: Int) {
+    val lastSeen = versionStore.lastSeenWalletVersion(walletId)
+    if (lastSeen != null && walletVersion < lastSeen) {
+      throw WalletLocalCryptoException(WalletLocalCryptoErrorCode.ROLLBACK_DETECTED)
+    }
+  }
+
+  private suspend fun ensurePrfAllowed(rpId: String) {
+    val capability =
+      try {
+        prfProvider.prfCapability(rpId)
+      } catch (_: PasskeyPrfProviderException) {
+        throw WalletLocalCryptoException(WalletLocalCryptoErrorCode.PRF_UNAVAILABLE)
+      }
+    if (capability == PasskeyPrfCapability.UNSUPPORTED) {
+      throw WalletLocalCryptoException(WalletLocalCryptoErrorCode.PRF_UNSUPPORTED)
+    }
+  }
+
+  private suspend fun deriveLocalKek(request: WalletCreateRequest, prfInput: ByteArray): LocalKek =
+    deriveLocalKek(request.rpId, request.userId, request.walletId, request.credentialId, request.wrappingVersion, prfInput)
+
+  private suspend fun deriveLocalKek(request: WalletUnlockRequest, prfInput: ByteArray): LocalKek =
+    deriveLocalKek(request.rpId, request.userId, request.walletId, request.credentialId, request.wrappingVersion, prfInput)
+
+  private suspend fun deriveLocalKek(
+    rpId: String,
+    userId: String,
+    walletId: String,
+    credentialId: String,
+    wrappingVersion: Int,
+    prfInput: ByteArray,
+  ): LocalKek {
+    val info = "$HKDF_INFO_LABEL$rpId$userId$walletId$credentialId$wrappingVersion"
+    val key =
+      try {
+        prfProvider.deriveLocalKey(
+          PasskeyPrfRequest(credentialId, walletBase64Encode(prfInput)),
+          PrfKeyDerivationParameters(hkdfSalt(rpId, userId, walletId), info.encodeToByteArray()),
+        )
+      } catch (error: PasskeyPrfProviderException) {
+        val code =
+          if (error.code == PasskeyPrfProviderError.PRF_NOT_RETURNED) {
+            WalletLocalCryptoErrorCode.PRF_UNSUPPORTED
+          } else {
+            WalletLocalCryptoErrorCode.PRF_UNAVAILABLE
+          }
+        throw WalletLocalCryptoException(code)
+      }
+    return LocalKek(key, info, walletSha256(info.encodeToByteArray()))
+  }
+
+  private fun unwrapWalletDek(
+    request: WalletUnlockRequest,
+    prfInput: ByteArray,
+    localKek: LocalKek,
+  ): ByteArray =
+    try {
+      val aad = dekWrappingAad(request, prfInput, localKek.infoHash)
+      localKek.key.decryptAesGcm(
+        walletBase64Decode(request.persistedWallet.keyWrapping.wrappedDekNonceBase64Url),
+        aad.canonical.encodeToByteArray(),
+        walletBase64Decode(request.persistedWallet.keyWrapping.wrappedDekBase64Url),
+      )
+    } catch (error: WalletLocalCryptoException) {
+      throw error
+    } catch (_: Exception) {
+      throw WalletLocalCryptoException(WalletLocalCryptoErrorCode.AUTHENTICATION_FAILED)
+    }
+}

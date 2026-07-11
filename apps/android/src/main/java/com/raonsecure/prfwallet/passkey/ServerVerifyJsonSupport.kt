@@ -87,6 +87,7 @@ internal object ServerVerifyInputGuard {
     return normalized in FORBIDDEN_SECRET_KEYS ||
       "prfoutput" in normalized ||
       normalized.startsWith("rawprf") ||
+      normalized == "rawdek" ||
       normalized.startsWith("kek") ||
       normalized.endsWith("kek") ||
       "walletdek" in normalized ||
