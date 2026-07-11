@@ -8,6 +8,7 @@
     "lint": "biome check src test scripts",
     "start": "node src/main.ts",
     "test": "node ./scripts/run-vitest.mjs",
+    "test:e2e": "node ./scripts/run-vitest.mjs test/e2e",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

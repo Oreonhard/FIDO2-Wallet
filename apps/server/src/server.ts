@@ -8,7 +8,10 @@ import type { AuthSessionProvider, DevAuthSessionIssuer } from "./auth/auth-sess
 import { InMemoryWebAuthnChallengesRepository } from "./repositories/webauthn-challenges-repository.ts"
 import { registerDevSessionsRoute } from "./routes/dev-sessions.ts"
 import type { Clock } from "./time.ts"
-import { createInMemoryWalletCompletionService } from "./wallet-completion/in-memory.ts"
+import {
+  createInMemoryWalletCompletionService,
+  type InMemoryWalletKeyWrappings,
+} from "./wallet-completion/in-memory.ts"
 import { registerWalletCompletionRoutes } from "./wallet-completion/routes.ts"
 import type { WalletCompletionService } from "./wallet-completion/service.ts"
 import {
@@ -18,6 +21,9 @@ import {
 } from "./wallet-registration/in-memory.ts"
 import { registerWalletRegistrationRoutes } from "./wallet-registration/routes.ts"
 import { WalletRegistrationService } from "./wallet-registration/service.ts"
+import { createInMemoryWalletUnlockService } from "./wallet-unlock/in-memory.ts"
+import { registerWalletUnlockRoutes } from "./wallet-unlock/routes.ts"
+import type { WalletUnlockService } from "./wallet-unlock/service.ts"
 import { ChallengeService } from "./webauthn/challenge-service.ts"
 import { RegistrationVerifier } from "./webauthn/registration-verifier.ts"
 import { createRpConfig } from "./webauthn/rp-config.ts"
@@ -32,6 +38,10 @@ export type WalletCompletionRouteComposition = {
   readonly service: WalletCompletionService
 }
 
+export type WalletUnlockRouteComposition = {
+  readonly service: WalletUnlockService
+}
+
 const NOT_FOUND_RESPONSE = {
   error: { code: "not_found", message: "Resource was not found" },
 } as const
@@ -43,6 +53,7 @@ export function createServer(options: {
   readonly clock: Clock
   readonly walletRegistration?: WalletRegistrationRouteComposition
   readonly walletCompletion?: WalletCompletionRouteComposition
+  readonly walletUnlock?: WalletUnlockRouteComposition
   readonly onClose?: () => Promise<void>
 }): FastifyInstance {
   const app = Fastify({ logger: false })
@@ -83,12 +94,18 @@ export function createServer(options: {
     clock: options.clock,
     service: options.walletCompletion?.service ?? defaultWallet.completion,
   })
+  registerWalletUnlockRoutes(app, {
+    sessionProvider: options.sessionProvider,
+    clock: options.clock,
+    service: options.walletUnlock?.service ?? defaultWallet.unlock,
+  })
   return app
 }
 
 function createDefaultWalletServices(clock: Clock): {
   readonly registration: WalletRegistrationService
   readonly completion: WalletCompletionService
+  readonly unlock: WalletUnlockService
 } {
   const challengeRepository = new InMemoryWebAuthnChallengesRepository()
   const challenges = new ChallengeService({
@@ -97,6 +114,7 @@ function createDefaultWalletServices(clock: Clock): {
   })
   const wallets = new InMemoryWalletRegistrationWalletsRepository()
   const credentials = new InMemoryWalletRegistrationCredentialsRepository()
+  const keyWrappings: InMemoryWalletKeyWrappings = new Map()
   const rpConfig = createRpConfig({
     rpName: "PRF Wallet",
     rpIds: ["wallet.example.test"],
@@ -122,6 +140,15 @@ function createDefaultWalletServices(clock: Clock): {
       wallets,
       credentials,
       challengeRepository,
+      keyWrappings,
+      clock,
+      rpConfig,
+    }),
+    unlock: createInMemoryWalletUnlockService({
+      wallets,
+      credentials,
+      challengeRepository,
+      keyWrappings,
       clock,
       rpConfig,
     }),

@@ -10,6 +10,7 @@ import { createServerLifecycle } from "./server-lifecycle.ts"
 import { systemClock } from "./time.ts"
 import { createPostgresWalletCompletionService } from "./wallet-completion/postgres.ts"
 import { createPostgresWalletRegistrationService } from "./wallet-registration/postgres.ts"
+import { createPostgresWalletUnlockService } from "./wallet-unlock/postgres.ts"
 import { createRpConfig } from "./webauthn/rp-config.ts"
 
 function createConfiguredServer(config: ServerConfig): FastifyInstance {
@@ -33,6 +34,13 @@ function createConfiguredServer(config: ServerConfig): FastifyInstance {
         },
         walletCompletion: {
           service: createPostgresWalletCompletionService({
+            database,
+            clock: systemClock,
+            rpConfig,
+          }),
+        },
+        walletUnlock: {
+          service: createPostgresWalletUnlockService({
             database,
             clock: systemClock,
             rpConfig,

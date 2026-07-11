@@ -85,9 +85,9 @@ async function insertWrapping(
 }
 
 export class WalletKeyWrappingsRepository {
-  readonly #database: Kysely<Database>
+  readonly #database: Kysely<Database> | Transaction<Database>
 
-  constructor(database: Kysely<Database>) {
+  constructor(database: Kysely<Database> | Transaction<Database>) {
     this.#database = database
   }
 

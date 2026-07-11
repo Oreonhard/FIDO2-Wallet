@@ -19,17 +19,21 @@ import type {
 } from "./repositories.ts"
 import { WalletCompletionService } from "./service.ts"
 
+export type InMemoryWalletKeyWrappings = Map<string, WalletCompletionKeyWrappingWrite>
+
 export class InMemoryWalletCompletionStore implements WalletCompletionStore {
   readonly #wallets: InMemoryWalletRegistrationWalletsRepository
   readonly #credentials: InMemoryWalletRegistrationCredentialsRepository
-  readonly #keyWrappings = new Map<string, WalletCompletionKeyWrappingWrite>()
+  readonly #keyWrappings: InMemoryWalletKeyWrappings
 
   constructor(options: {
     readonly wallets: InMemoryWalletRegistrationWalletsRepository
     readonly credentials: InMemoryWalletRegistrationCredentialsRepository
+    readonly keyWrappings?: InMemoryWalletKeyWrappings
   }) {
     this.#wallets = options.wallets
     this.#credentials = options.credentials
+    this.#keyWrappings = options.keyWrappings ?? new Map()
   }
 
   async findWallet(userId: UserId, walletId: WalletId): Promise<StoredWallet | undefined> {
@@ -155,6 +159,7 @@ export function createInMemoryWalletCompletionService(options: {
   readonly wallets: InMemoryWalletRegistrationWalletsRepository
   readonly credentials: InMemoryWalletRegistrationCredentialsRepository
   readonly challengeRepository: InMemoryWebAuthnChallengesRepository
+  readonly keyWrappings?: InMemoryWalletKeyWrappings
   readonly clock: Clock
   readonly rpConfig: RpConfig
 }): WalletCompletionService {
