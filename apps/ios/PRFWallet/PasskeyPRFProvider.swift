@@ -12,9 +12,9 @@ public struct PasskeyPRFRequest: Equatable, Sendable {
 }
 
 public struct PRFKeyDerivationParameters: Sendable {
-  let salt: Data
-  let info: Data
-  let outputByteCount: Int
+  public let salt: Data
+  public let info: Data
+  public let outputByteCount: Int
 
   public init(salt: Data, info: Data, outputByteCount: Int = 32) {
     self.salt = salt
@@ -38,6 +38,30 @@ public struct LocalDerivedKey: Sendable {
 
   public func authenticate(_ localData: Data) throws -> Data {
     Data(HMAC<SHA256>.authenticationCode(for: localData, using: key))
+  }
+
+  func seal(_ plaintext: Data, nonce: Data, authenticatedData: Data) throws -> Data {
+    let sealed = try AES.GCM.seal(
+      plaintext,
+      using: key,
+      nonce: AES.GCM.Nonce(data: nonce),
+      authenticating: authenticatedData
+    )
+    guard let combined = sealed.combined else {
+      throw WalletCreateUnlockError.cryptoFailed
+    }
+    return Data(combined.dropFirst(nonce.count))
+  }
+
+  func open(_ ciphertextAndTag: Data, nonce: Data, authenticatedData: Data) throws -> Data {
+    let sealed = try AES.GCM.SealedBox(
+      combined: nonce + ciphertextAndTag
+    )
+    do {
+      return try AES.GCM.open(sealed, using: key, authenticating: authenticatedData)
+    } catch {
+      throw WalletCreateUnlockError.cryptoFailed
+    }
   }
 }
 
