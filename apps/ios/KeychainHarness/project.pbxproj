@@ -1,0 +1,188 @@
+// !$*UTF8*$!
+{
+  archiveVersion = 1;
+  classes = {};
+  objectVersion = 56;
+  objects = {
+    000000000000000000000001 = {
+      isa = PBXProject;
+      attributes = {
+        LastSwiftUpdateCheck = 2620;
+        LastUpgradeCheck = 2620;
+        TargetAttributes = {
+          000000000000000000000002 = {
+            CreatedOnToolsVersion = 26.2;
+          };
+        };
+      };
+      buildConfigurationList = 000000000000000000000050;
+      compatibilityVersion = "Xcode 14.0";
+      developmentRegion = en;
+      hasScannedForEncodings = 0;
+      knownRegions = (en, Base);
+      mainGroup = 000000000000000000000003;
+      productRefGroup = 000000000000000000000004;
+      projectDirPath = "";
+      projectRoot = "";
+      targets = (000000000000000000000002);
+    };
+    000000000000000000000002 = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = 000000000000000000000060;
+      buildPhases = (000000000000000000000070, 000000000000000000000071, 000000000000000000000072);
+      buildRules = ();
+      dependencies = ();
+      name = PRFWalletKeychainHarness;
+      productName = PRFWalletKeychainHarness;
+      productReference = 000000000000000000000005;
+      productType = "com.apple.product-type.application";
+    };
+    000000000000000000000003 = {
+      isa = PBXGroup;
+      children = (000000000000000000000006, 000000000000000000000004);
+      sourceTree = "<group>";
+    };
+    000000000000000000000004 = {
+      isa = PBXGroup;
+      children = (000000000000000000000005);
+      name = Products;
+      sourceTree = "<group>";
+    };
+    000000000000000000000005 = {
+      isa = PBXFileReference;
+      explicitFileType = wrapper.application;
+      includeInIndex = 0;
+      path = PRFWalletKeychainHarness.app;
+      sourceTree = BUILT_PRODUCTS_DIR;
+    };
+    000000000000000000000006 = {
+      isa = PBXGroup;
+      children = (
+        000000000000000000000101,
+        000000000000000000000102,
+        000000000000000000000103,
+        000000000000000000000104,
+        000000000000000000000105,
+        000000000000000000000106,
+        000000000000000000000107,
+        000000000000000000000108,
+        000000000000000000000109,
+        00000000000000000000010A,
+        00000000000000000000010B,
+        00000000000000000000010C,
+        00000000000000000000010D,
+        00000000000000000000010E,
+        00000000000000000000010F
+      );
+      name = Sources;
+      sourceTree = "<group>";
+    };
+    000000000000000000000101 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/PRFWalletCreateUnlockService.swift"; sourceTree = "<group>"; };
+    000000000000000000000102 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/PasskeyPRFProvider.swift"; sourceTree = "<group>"; };
+    000000000000000000000103 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/ServerVerifyExtensionSanitizer.swift"; sourceTree = "<group>"; };
+    000000000000000000000104 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/ServerVerifyFields.swift"; sourceTree = "<group>"; };
+    000000000000000000000105 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/ServerVerifyInputGuard.swift"; sourceTree = "<group>"; };
+    000000000000000000000106 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/ServerVerifyPayloadBuilder.swift"; sourceTree = "<group>"; };
+    000000000000000000000107 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/StrictJSONObjectParser.swift"; sourceTree = "<group>"; };
+    000000000000000000000108 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/WalletBase64URL.swift"; sourceTree = "<group>"; };
+    000000000000000000000109 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/WalletContracts.swift"; sourceTree = "<group>"; };
+    00000000000000000000010A = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/WalletCrypto.swift"; sourceTree = "<group>"; };
+    00000000000000000000010B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/WalletRollbackGuard.swift"; sourceTree = "<group>"; };
+    00000000000000000000010C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/WalletServerPayloadEncoder.swift"; sourceTree = "<group>"; };
+    00000000000000000000010D = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/WalletRuntimeProtocols.swift"; sourceTree = "<group>"; };
+    00000000000000000000010E = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../PRFWallet/PRFWalletCreateUnlockCrypto.swift"; sourceTree = "<group>"; };
+    00000000000000000000010F = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeychainHarness.swift"; sourceTree = "<group>"; };
+    000000000000000000000201 = { isa = PBXBuildFile; fileRef = 000000000000000000000101; };
+    000000000000000000000202 = { isa = PBXBuildFile; fileRef = 000000000000000000000102; };
+    000000000000000000000203 = { isa = PBXBuildFile; fileRef = 000000000000000000000103; };
+    000000000000000000000204 = { isa = PBXBuildFile; fileRef = 000000000000000000000104; };
+    000000000000000000000205 = { isa = PBXBuildFile; fileRef = 000000000000000000000105; };
+    000000000000000000000206 = { isa = PBXBuildFile; fileRef = 000000000000000000000106; };
+    000000000000000000000207 = { isa = PBXBuildFile; fileRef = 000000000000000000000107; };
+    000000000000000000000208 = { isa = PBXBuildFile; fileRef = 000000000000000000000108; };
+    000000000000000000000209 = { isa = PBXBuildFile; fileRef = 000000000000000000000109; };
+    00000000000000000000020A = { isa = PBXBuildFile; fileRef = 00000000000000000000010A; };
+    00000000000000000000020B = { isa = PBXBuildFile; fileRef = 00000000000000000000010B; };
+    00000000000000000000020C = { isa = PBXBuildFile; fileRef = 00000000000000000000010C; };
+    00000000000000000000020D = { isa = PBXBuildFile; fileRef = 00000000000000000000010D; };
+    00000000000000000000020E = { isa = PBXBuildFile; fileRef = 00000000000000000000010E; };
+    00000000000000000000020F = { isa = PBXBuildFile; fileRef = 00000000000000000000010F; };
+    000000000000000000000070 = {
+      isa = PBXSourcesBuildPhase;
+      buildActionMask = 2147483647;
+      files = (
+        000000000000000000000201,
+        000000000000000000000202,
+        000000000000000000000203,
+        000000000000000000000204,
+        000000000000000000000205,
+        000000000000000000000206,
+        000000000000000000000207,
+        000000000000000000000208,
+        000000000000000000000209,
+        00000000000000000000020A,
+        00000000000000000000020B,
+        00000000000000000000020C,
+        00000000000000000000020D,
+        00000000000000000000020E,
+        00000000000000000000020F
+      );
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+    000000000000000000000071 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    000000000000000000000072 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    000000000000000000000050 = {
+      isa = XCConfigurationList;
+      buildConfigurations = (000000000000000000000051, 000000000000000000000052);
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Debug;
+    };
+    000000000000000000000060 = {
+      isa = XCConfigurationList;
+      buildConfigurations = (000000000000000000000061, 000000000000000000000062);
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Debug;
+    };
+    000000000000000000000051 = { isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = iphoneos; }; };
+    000000000000000000000052 = { isa = XCBuildConfiguration; name = Release; buildSettings = { SDKROOT = iphoneos; }; };
+    000000000000000000000061 = {
+      isa = XCBuildConfiguration;
+      name = Debug;
+      buildSettings = {
+        CODE_SIGN_ENTITLEMENTS = "../../KeychainHarness/KeychainHarness.entitlements";
+        CODE_SIGN_IDENTITY = "-";
+        CODE_SIGN_STYLE = Manual;
+        DEVELOPMENT_TEAM = 9TKT2BJHQF;
+        GENERATE_INFOPLIST_FILE = NO;
+        INFOPLIST_FILE = "../../KeychainHarness/Info.plist";
+        IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+        LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+        PRODUCT_BUNDLE_IDENTIFIER = com.raonsecure.prfwallet.keychainharness;
+        PRODUCT_NAME = PRFWalletKeychainHarness;
+        SUPPORTED_PLATFORMS = "iphonesimulator iphoneos";
+        SWIFT_VERSION = 6.0;
+        TARGETED_DEVICE_FAMILY = 1;
+      };
+    };
+    000000000000000000000062 = {
+      isa = XCBuildConfiguration;
+      name = Release;
+      buildSettings = {
+        CODE_SIGN_ENTITLEMENTS = "../../KeychainHarness/KeychainHarness.entitlements";
+        CODE_SIGN_IDENTITY = "-";
+        CODE_SIGN_STYLE = Manual;
+        DEVELOPMENT_TEAM = 9TKT2BJHQF;
+        GENERATE_INFOPLIST_FILE = NO;
+        INFOPLIST_FILE = "../../KeychainHarness/Info.plist";
+        IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+        LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+        PRODUCT_BUNDLE_IDENTIFIER = com.raonsecure.prfwallet.keychainharness;
+        PRODUCT_NAME = PRFWalletKeychainHarness;
+        SUPPORTED_PLATFORMS = "iphonesimulator iphoneos";
+        SWIFT_VERSION = 6.0;
+        TARGETED_DEVICE_FAMILY = 1;
+      };
+    };
+  };
+  rootObject = 000000000000000000000001;
+}
