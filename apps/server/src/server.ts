@@ -1,0 +1,129 @@
+import Fastify, { type FastifyInstance } from "fastify"
+import {
+  authSessionPreHandler,
+  installAuthSessionRequestDecoration,
+  requireAuthSession,
+} from "./auth/auth-session-middleware.ts"
+import type { AuthSessionProvider, DevAuthSessionIssuer } from "./auth/auth-session-provider.ts"
+import { InMemoryWebAuthnChallengesRepository } from "./repositories/webauthn-challenges-repository.ts"
+import { registerDevSessionsRoute } from "./routes/dev-sessions.ts"
+import type { Clock } from "./time.ts"
+import { createInMemoryWalletCompletionService } from "./wallet-completion/in-memory.ts"
+import { registerWalletCompletionRoutes } from "./wallet-completion/routes.ts"
+import type { WalletCompletionService } from "./wallet-completion/service.ts"
+import {
+  InMemoryWalletRegistrationCredentialsRepository,
+  InMemoryWalletRegistrationTransactionBoundary,
+  InMemoryWalletRegistrationWalletsRepository,
+} from "./wallet-registration/in-memory.ts"
+import { registerWalletRegistrationRoutes } from "./wallet-registration/routes.ts"
+import { WalletRegistrationService } from "./wallet-registration/service.ts"
+import { ChallengeService } from "./webauthn/challenge-service.ts"
+import { RegistrationVerifier } from "./webauthn/registration-verifier.ts"
+import { createRpConfig } from "./webauthn/rp-config.ts"
+
+export type ServerMode = "development" | "test" | "production"
+
+export type WalletRegistrationRouteComposition = {
+  readonly service: WalletRegistrationService
+}
+
+export type WalletCompletionRouteComposition = {
+  readonly service: WalletCompletionService
+}
+
+const NOT_FOUND_RESPONSE = {
+  error: { code: "not_found", message: "Resource was not found" },
+} as const
+
+export function createServer(options: {
+  readonly mode: ServerMode
+  readonly sessionProvider: AuthSessionProvider
+  readonly devSessionIssuer?: DevAuthSessionIssuer
+  readonly clock: Clock
+  readonly walletRegistration?: WalletRegistrationRouteComposition
+  readonly walletCompletion?: WalletCompletionRouteComposition
+  readonly onClose?: () => Promise<void>
+}): FastifyInstance {
+  const app = Fastify({ logger: false })
+  const defaultWallet = createDefaultWalletServices(options.clock)
+  installAuthSessionRequestDecoration(app)
+  app.setNotFoundHandler((_request, reply) => reply.code(404).send(NOT_FOUND_RESPONSE))
+  if (options.devSessionIssuer !== undefined) {
+    registerDevSessionsRoute(app, {
+      mode: options.mode,
+      issuer: options.devSessionIssuer,
+      clock: options.clock,
+    })
+  }
+  if (options.onClose !== undefined) app.addHook("onClose", options.onClose)
+  app.get(
+    "/v1/auth/session",
+    {
+      preHandler: authSessionPreHandler({
+        provider: options.sessionProvider,
+        clock: options.clock,
+      }),
+    },
+    async (request, reply) => {
+      const session = requireAuthSession(request)
+      return reply.code(200).send({
+        userId: session.userId,
+        expiresAt: new Date(session.expiresAtMs).toISOString(),
+      })
+    },
+  )
+  registerWalletRegistrationRoutes(app, {
+    sessionProvider: options.sessionProvider,
+    clock: options.clock,
+    service: options.walletRegistration?.service ?? defaultWallet.registration,
+  })
+  registerWalletCompletionRoutes(app, {
+    sessionProvider: options.sessionProvider,
+    clock: options.clock,
+    service: options.walletCompletion?.service ?? defaultWallet.completion,
+  })
+  return app
+}
+
+function createDefaultWalletServices(clock: Clock): {
+  readonly registration: WalletRegistrationService
+  readonly completion: WalletCompletionService
+} {
+  const challengeRepository = new InMemoryWebAuthnChallengesRepository()
+  const challenges = new ChallengeService({
+    repository: challengeRepository,
+    clock,
+  })
+  const wallets = new InMemoryWalletRegistrationWalletsRepository()
+  const credentials = new InMemoryWalletRegistrationCredentialsRepository()
+  const rpConfig = createRpConfig({
+    rpName: "PRF Wallet",
+    rpIds: ["wallet.example.test"],
+    origins: ["https://wallet.example.test"],
+  })
+  const registration = new WalletRegistrationService({
+    wallets,
+    credentials,
+    challenges,
+    registrationVerifier: new RegistrationVerifier({ challenges, rpConfig }),
+    rpConfig,
+    transactionBoundary: new InMemoryWalletRegistrationTransactionBoundary({
+      wallets,
+      credentials,
+      challengeRepository,
+      clock,
+      rpConfig,
+    }),
+  })
+  return {
+    registration,
+    completion: createInMemoryWalletCompletionService({
+      wallets,
+      credentials,
+      challengeRepository,
+      clock,
+      rpConfig,
+    }),
+  }
+}

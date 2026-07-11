@@ -1,0 +1,44 @@
+{
+  "fixture_version": 1,
+  "semantics": {
+    "text_encoding": "UTF-8",
+    "binary_encoding": "base64url-no-pad",
+    "prf_input": "SHA-256(UTF8(wallet-prf-input:v1 || rp_id || wallet_id || credential_id || decimal(wrapping_version)) || client_random || server_random)",
+    "hkdf_salt": "SHA-256(UTF8(wallet-kek-hkdf-salt:v1 || rp_id || user_id || wallet_id))",
+    "hkdf_info": "UTF8(wallet-kek:v1 || rp_id || user_id || wallet_id || credential_id || decimal(wrapping_version))",
+    "aes_gcm_layout": "ciphertext||tag",
+    "aes_gcm_tag_bytes": 16,
+    "nonce_bytes": 12
+  },
+  "inputs": {
+    "rp_id": "wallet.example.com",
+    "user_id": "user_vector_01",
+    "wallet_id": "wallet_vector_01",
+    "credential_id": "cred_vector_01",
+    "wrapping_version": 7,
+    "wallet_version": 3,
+    "blob_version": 1,
+    "dek_id": "dek_vector_01",
+    "client_random": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "server_random": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+    "prf_output": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+    "wallet_dek": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8",
+    "wallet_plaintext": "eyJhY2NvdW50cyI6W3siYWRkcmVzcyI6IjB4MTIzNCIsImNoYWluIjoiZWlwMTU1OjEifV0sInZlcnNpb24iOjF9",
+    "blob_nonce": "gIGCg4SFhoeIiYqL",
+    "wrap_nonce": "jI2Oj5CRkpOUlZaX"
+  },
+  "expected": {
+    "prf_input": "E65M3St8FR6dSVn_wshZdGWKlX0RfBRNyDnBPlc_0T4",
+    "prf_input_hash": "TewqyOeFMIRDX7VBNKftjChcxLUKBzZJQi6stKUiV6I",
+    "hkdf_salt": "Cr6c5m-bF8p8mXfvRhZKhPF4-CLk2Ig0sF_ltDPCSwY",
+    "kdf_info": "wallet-kek:v1wallet.example.comuser_vector_01wallet_vector_01cred_vector_017",
+    "kdf_info_hash": "Hx-7IxP25XIbqKXl4YcGS-UuVMBMeCnahhI66-YIZK0",
+    "kek": "C5FIvsgjyzzXCqdN2sxDrqDN3gNB4jY9yPcmMOztq9M",
+    "wallet_blob_aad": "{\"aead_alg\":\"AES-GCM-256\",\"blob_version\":1,\"dek_id\":\"dek_vector_01\",\"purpose\":\"wallet-blob\",\"rp_id\":\"wallet.example.com\",\"user_id\":\"user_vector_01\",\"wallet_id\":\"wallet_vector_01\",\"wallet_version\":3}",
+    "wallet_blob_aad_hash": "3Y6wjMEbmKJLl6Yx1BL5xwaHC1GYYLTi2zKbeAkTGuI",
+    "encrypted_wallet_blob": "WR28ehzsIY_kH6fZqbR5rwpymGsc_EHT1MluG31xk1aoyWAVu9o8y2RxaFyz5HPi7kN5d4fbg9ByBbiELihptrzjufQGPTZBSCnBb3sgydzUcg",
+    "dek_wrapping_aad": "{\"credential_id\":\"cred_vector_01\",\"dek_id\":\"dek_vector_01\",\"kdf_alg\":\"HKDF-SHA256\",\"kdf_info_hash\":\"Hx-7IxP25XIbqKXl4YcGS-UuVMBMeCnahhI66-YIZK0\",\"prf_input_hash\":\"TewqyOeFMIRDX7VBNKftjChcxLUKBzZJQi6stKUiV6I\",\"purpose\":\"wallet-dek-wrap\",\"rp_id\":\"wallet.example.com\",\"user_id\":\"user_vector_01\",\"wallet_id\":\"wallet_vector_01\",\"wrapping_alg\":\"AES-GCM-256\",\"wrapping_version\":7}",
+    "dek_wrapping_aad_hash": "xxmEZiYifQeBiWHA5ZEIOFPLHtA1JHLKXam0v8gFrYk",
+    "wrapped_dek": "hq7Cu7xZS1ZXxVTL7LXBY3XS7aW-qynRmz8gDvZwpp8mNaaJRE_vN0VPu0xoeaZR"
+  }
+}

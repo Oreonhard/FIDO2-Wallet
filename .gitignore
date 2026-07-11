@@ -1,0 +1,22 @@
+.DS_Store
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+
+# Local agent/runtime state
+.codegraph
+.omo/
+/dev_session
+/task-07-fix-round-2.md
+
+# Native build and IDE state
+.gradle/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+local.properties

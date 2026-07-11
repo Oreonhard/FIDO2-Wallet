@@ -1,0 +1,14 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+managePackageManagerVersions: true
+pmOnFail: download
+runtimeOnFail: download
+savePrefix: ""
+confirmModulesPurge: false
+onlyBuiltDependencies:
+  - esbuild
+allowBuilds:
+  esbuild: true
+overrides:
+  fast-json-stringify: 7.0.0

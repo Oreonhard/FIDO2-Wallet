@@ -1,0 +1,23 @@
+{
+  "walletId": "wallet_forbidden_fixture",
+  "deviceName": "iPhone 16 Pro",
+  "registrationResponse": {
+    "id": "forbidden_fixture_credential",
+    "rawId": "forbidden_fixture_credential",
+    "response": {
+      "clientDataJSON": "AA",
+      "attestationObject": "AA"
+    },
+    "clientExtensionResults": {
+      "prf": {
+        "enabled": true,
+        "results": {
+          "first": "forbidden_fixture_client_result"
+        }
+      }
+    },
+    "type": "public-key"
+  },
+  "clientObservedPrfEnabled": true,
+  "prfOutput": "FORBIDDEN_FIXTURE_SENTINEL_DO_NOT_STORE"
+}

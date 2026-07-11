@@ -1,0 +1,21 @@
+{
+  "name": "@prf-wallet/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json",
+    "lint": "biome check src test scripts",
+    "start": "node src/main.ts",
+    "test": "node ./scripts/run-vitest.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "13.3.2",
+    "fastify": "5.10.0",
+    "kysely": "0.28.17",
+    "pg": "8.22.0",
+    "pino": "9.14.0",
+    "zod": "4.4.3"
+  }
+}

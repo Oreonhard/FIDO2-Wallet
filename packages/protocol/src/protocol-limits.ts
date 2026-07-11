@@ -1,0 +1,16 @@
+export const PROTOCOL_STRING_LIMITS = {
+  id: 128,
+  userName: 320,
+  rpId: 253,
+  rpName: 128,
+  deviceName: 128,
+  kdfInfo: 512,
+  canonicalJson: 65_536,
+  genericBase64Url: 524_288,
+  webauthnBinary: 262_144,
+  encryptedWalletBlob: 524_288,
+  wrappedKeyMaterial: 2_048,
+  pairingEncryptedDekPayload: 16_384,
+  opaqueToken: 4_096,
+  isoDateTime: 35,
+} as const
