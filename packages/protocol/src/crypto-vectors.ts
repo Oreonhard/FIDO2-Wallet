@@ -2,7 +2,11 @@ import { Buffer } from "node:buffer"
 import { createCipheriv, createDecipheriv, createHash, hkdfSync } from "node:crypto"
 import type { z } from "zod"
 import { type CanonicalJsonString, canonicalizeJson } from "./canonical-json.ts"
-import type { DekWrappingAadSchema, WalletBlobAadSchema } from "./crypto-schemas.ts"
+import type {
+  DekWrappingAadSchema,
+  RecoveryWrappingAadSchema,
+  WalletBlobAadSchema,
+} from "./crypto-schemas.ts"
 import type { CredentialId, UserId, WalletId, WrappingVersion } from "./ids.ts"
 
 const AES_256_KEY_BYTES = 32
@@ -66,6 +70,7 @@ export type WalletKekMaterial = {
 
 export type WalletBlobAad = z.infer<typeof WalletBlobAadSchema>
 export type DekWrappingAad = z.infer<typeof DekWrappingAadSchema>
+export type RecoveryWrappingAad = z.infer<typeof RecoveryWrappingAadSchema>
 
 export type WalletBlobAadMaterial = {
   readonly kind: "wallet-blob"
@@ -173,6 +178,16 @@ export function createWalletBlobAad(value: WalletBlobAad): WalletBlobAadMaterial
 }
 
 export function createDekWrappingAad(value: DekWrappingAad): DekWrappingAadMaterial {
+  const canonical = canonicalizeJson(value)
+  return {
+    kind: "wallet-dek-wrap",
+    canonical,
+    hash: sha256(encodeUtf8([canonical])),
+    wrappingVersion: value.wrapping_version,
+  }
+}
+
+export function createRecoveryWrappingAad(value: RecoveryWrappingAad): DekWrappingAadMaterial {
   const canonical = canonicalizeJson(value)
   return {
     kind: "wallet-dek-wrap",

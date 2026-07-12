@@ -11,6 +11,7 @@ import type { StoredWallet } from "../repositories/wallets-repository.ts"
 import type { StoredWebAuthnCredential } from "../repositories/webauthn-credentials-repository.ts"
 import type { Clock } from "../time.ts"
 import type { AssertionVerifier } from "../webauthn/assertion-verifier.ts"
+import type { RpConfig } from "../webauthn/rp-config.ts"
 import { canonicalTranscriptHash, pairingTransferAad } from "./client-crypto.ts"
 import { PairingError } from "./errors.ts"
 import { pairingKeyWrappingFor } from "./key-wrapping.ts"
@@ -86,15 +87,18 @@ export class PairingService {
   readonly #store: PairingStore
   readonly #clock: Clock
   readonly #assertionVerifier: AssertionVerifier
+  readonly #rpConfig: RpConfig
 
   constructor(options: {
     readonly store: PairingStore
     readonly clock: Clock
     readonly assertionVerifier: AssertionVerifier
+    readonly rpConfig: RpConfig
   }) {
     this.#store = options.store
     this.#clock = options.clock
     this.#assertionVerifier = options.assertionVerifier
+    this.#rpConfig = options.rpConfig
   }
 
   async create(
@@ -228,6 +232,7 @@ export class PairingService {
         session,
         dekId: wallet.dekId,
         keyWrapping: request.keyWrapping,
+        rpId: primaryRpId(this.#rpConfig),
       }),
     })
     if (!completed) throw new PairingError("pairing_state_conflict")
@@ -246,4 +251,10 @@ export class PairingService {
       throw new PairingError("pairing_session_expired")
     return session
   }
+}
+
+function primaryRpId(rpConfig: RpConfig): string {
+  const rpId = rpConfig.rpIds[0]
+  if (rpId === undefined) throw new PairingError("pairing_state_conflict")
+  return rpId
 }

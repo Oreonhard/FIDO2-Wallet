@@ -146,6 +146,8 @@ function handlePairingError(error: PairingError, reply: FastifyReply): FastifyRe
       return sendError(reply, 404, error.code, error.message)
     case "pairing_session_expired":
       return sendError(reply, 410, error.code, error.message)
+    case "invalid_aad_hash":
+      return sendError(reply, 400, error.code, error.message)
     case "credential_map_mismatch":
     case "pairing_state_conflict":
     case "pairing_sas_mismatch":

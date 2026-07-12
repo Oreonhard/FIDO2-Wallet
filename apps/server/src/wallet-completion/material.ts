@@ -131,7 +131,7 @@ function labeledRandom(
   )
 }
 
-function walletKekInfo(input: {
+export function walletKekInfo(input: {
   readonly rpId: string
   readonly userId: UserId
   readonly walletId: WalletId

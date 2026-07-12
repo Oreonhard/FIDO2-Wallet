@@ -155,6 +155,7 @@ export function createInMemoryPairingService(options: {
       store,
       clock: options.clock,
       assertionVerifier: new AssertionVerifier({ challenges, rpConfig }),
+      rpConfig,
     }),
     {
       snapshot: () => store.snapshot(),

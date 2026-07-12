@@ -1,4 +1,4 @@
-import type { Kysely } from "kysely"
+import type { Kysely, Transaction } from "kysely"
 import { RecoveryWrappingSchema } from "../../../../packages/protocol/src/crypto-schemas.ts"
 import type { RotationOptionsResponse } from "../../../../packages/protocol/src/future-schemas.ts"
 import {
@@ -9,7 +9,7 @@ import {
 import type { Database } from "../db/schema.ts"
 
 export async function activeCredentialTargets(
-  database: Kysely<Database>,
+  database: Kysely<Database> | Transaction<Database>,
   userId: UserId,
   walletId: WalletId,
 ): Promise<RotationOptionsResponse["activeCredentials"]> {
@@ -34,7 +34,7 @@ export async function activeCredentialTargets(
 }
 
 export async function activeRecoveryTargets(
-  database: Kysely<Database>,
+  database: Kysely<Database> | Transaction<Database>,
   userId: UserId,
   walletId: WalletId,
 ): Promise<RotationOptionsResponse["recoveryWrappings"]> {

@@ -1,10 +1,14 @@
 import { Buffer } from "node:buffer"
 import { randomBytes } from "node:crypto"
 import type { Insertable } from "kysely"
-import type { RotationCompleteRequest } from "../../../../packages/protocol/src/future-schemas.ts"
+import type {
+  RotationCompleteRequest,
+  RotationOptionsResponse,
+} from "../../../../packages/protocol/src/future-schemas.ts"
 import type { CredentialId, UserId, WalletId } from "../../../../packages/protocol/src/ids.ts"
 import {
   createDekWrappingAad,
+  createRecoveryWrappingAad,
   createWalletBlobAad,
   encodeBytesToBase64Url,
   Sha256Base64UrlSchema,
@@ -12,7 +16,7 @@ import {
 } from "../../../../packages/protocol/src/index.ts"
 import { DatabaseIdSchemas } from "../db/ids.ts"
 import type { WalletKeyWrappingTable, WalletRecoveryWrappingTable } from "../db/schema.ts"
-import { expectedPrfInput } from "../wallet-completion/material.ts"
+import { expectedPrfInput, walletKekInfo } from "../wallet-completion/material.ts"
 import { DekRotationError } from "./dek-rotation-errors.ts"
 
 export function assertUniqueTargets(request: RotationCompleteRequest): void {
@@ -64,10 +68,12 @@ export function keyWrappingRow(input: {
   const prfInputHash = Sha256Base64UrlSchema.parse(
     encodeBytesToBase64Url(sha256(Buffer.from(prfInput, "base64url"))),
   )
+  const expectedKdfInfo = kdfInfo(input)
   const kdfInfoHash = Sha256Base64UrlSchema.parse(
-    encodeBytesToBase64Url(sha256(Buffer.from(input.wrapping.kdfInfo))),
+    encodeBytesToBase64Url(sha256(Buffer.from(expectedKdfInfo, "utf8"))),
   )
   if (input.wrapping.prfInput !== prfInput) throw new DekRotationError("invalid_aad_hash")
+  if (input.wrapping.kdfInfo !== expectedKdfInfo) throw new DekRotationError("invalid_aad_hash")
   if (input.wrapping.wrappedDEKAad !== wrappingAad(input, prfInputHash, kdfInfoHash)) {
     throw new DekRotationError("invalid_aad_hash")
   }
@@ -81,7 +87,7 @@ export function keyWrappingRow(input: {
     prf_input: input.wrapping.prfInput,
     prf_input_hash: prfInputHash,
     kdf_alg: input.wrapping.kdfAlg,
-    kdf_info: input.wrapping.kdfInfo,
+    kdf_info: expectedKdfInfo,
     kdf_info_hash: kdfInfoHash,
     wrapping_alg: input.wrapping.wrappingAlg,
     wrapping_version: input.wrapping.wrappingVersion,
@@ -98,12 +104,47 @@ export function recoveryWrappingRow(input: {
   readonly walletId: WalletId
   readonly request: RotationCompleteRequest
   readonly wrapping: RotationCompleteRequest["activeRecoveryWrappings"][number]
+  readonly current: RotationOptionsResponse["recoveryWrappings"][number]
+  readonly rpId: string
 }): Insertable<WalletRecoveryWrappingTable> {
   if (
     input.wrapping.walletVersion !== input.request.walletVersion ||
     input.wrapping.dekId !== input.request.dekId
   ) {
     throw new DekRotationError("rotation_conflict")
+  }
+  if (
+    input.wrapping.recoveryMethodType !== input.current.recoveryMethodType ||
+    input.wrapping.kdfAlg !== input.current.kdfAlg ||
+    input.wrapping.kdfInfo !== input.current.kdfInfo ||
+    input.wrapping.wrappingAlg !== input.current.wrappingAlg ||
+    input.wrapping.wrappingVersion !== input.current.wrappingVersion
+  ) {
+    throw new DekRotationError("invalid_aad_hash")
+  }
+  const kdfInfoHash = encodeBytesToBase64Url(sha256(Buffer.from(input.wrapping.kdfInfo, "utf8")))
+  const kdfSaltHash = encodeBytesToBase64Url(
+    sha256(Buffer.from(input.wrapping.kdfSalt, "base64url")),
+  )
+  const expectedAad = encodeBytesToBase64Url(
+    createRecoveryWrappingAad({
+      purpose: "wallet-recovery-dek-wrap",
+      rp_id: input.rpId,
+      user_id: input.userId,
+      wallet_id: input.walletId,
+      recovery_key_id: input.wrapping.recoveryKeyId,
+      recovery_method_type: input.wrapping.recoveryMethodType,
+      wallet_version: input.request.walletVersion,
+      wrapping_version: input.wrapping.wrappingVersion,
+      wrapping_alg: input.wrapping.wrappingAlg,
+      kdf_alg: input.wrapping.kdfAlg,
+      kdf_salt_hash: kdfSaltHash,
+      kdf_info_hash: kdfInfoHash,
+      dek_id: input.request.dekId,
+    }).hash,
+  )
+  if (input.wrapping.wrappedDEKAad !== expectedAad) {
+    throw new DekRotationError("invalid_aad_hash")
   }
   return {
     id: DatabaseIdSchemas.recoveryWrapping.parse(
@@ -118,7 +159,7 @@ export function recoveryWrappingRow(input: {
     kdf_alg: input.wrapping.kdfAlg,
     kdf_salt: input.wrapping.kdfSalt,
     kdf_info: input.wrapping.kdfInfo,
-    kdf_info_hash: encodeBytesToBase64Url(sha256(Buffer.from(input.wrapping.kdfInfo))),
+    kdf_info_hash: kdfInfoHash,
     wrapping_alg: input.wrapping.wrappingAlg,
     wrapping_version: input.wrapping.wrappingVersion,
     wrapped_dek: input.wrapping.wrappedDEK,
@@ -127,6 +168,16 @@ export function recoveryWrappingRow(input: {
     active: true,
     revoked_at: null,
   }
+}
+
+function kdfInfo(input: Parameters<typeof keyWrappingRow>[0]): string {
+  return walletKekInfo({
+    rpId: input.rpId,
+    userId: input.userId,
+    walletId: input.walletId,
+    credentialId: input.wrapping.credentialId,
+    wrappingVersion: input.wrapping.wrappingVersion,
+  })
 }
 
 function wrappingAad(

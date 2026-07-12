@@ -44,6 +44,22 @@ export const DekWrappingAadSchema = strictObject({
   dek_id: DekIdSchema,
 })
 
+export const RecoveryWrappingAadSchema = strictObject({
+  purpose: z.literal("wallet-recovery-dek-wrap"),
+  rp_id: RpIdSchema,
+  user_id: UserIdSchema,
+  wallet_id: WalletIdSchema,
+  recovery_key_id: RecoveryKeyIdSchema,
+  recovery_method_type: z.literal("random_code"),
+  wallet_version: z.number().int().positive(),
+  wrapping_version: WrappingVersionSchema,
+  wrapping_alg: AeadAlgSchema,
+  kdf_alg: KdfAlgSchema,
+  kdf_salt_hash: Sha256Base64UrlSchema,
+  kdf_info_hash: Sha256Base64UrlSchema,
+  dek_id: DekIdSchema,
+})
+
 export const CredentialDescriptorSchema = strictObject({
   type: z.literal("public-key"),
   id: CredentialIdSchema,

@@ -8,6 +8,7 @@ import {
 } from "../../../../packages/protocol/src/ids.ts"
 import {
   createDekWrappingAad,
+  createRecoveryWrappingAad,
   createWalletBlobAad,
   encodeBytesToBase64Url,
   Sha256Base64UrlSchema,
@@ -86,6 +87,46 @@ export function rotationRequest() {
     encryptedBlobAad: walletAad(TODO15_NEW_DEK, walletVersion, 2),
     activeKeyWrappings: [keyWrappingPayload(TODO15_OTHER_CREDENTIAL, TODO15_NEW_DEK)],
     activeRecoveryWrappings: [],
+  } as const
+}
+
+export function recoveryRotationPayload() {
+  const walletVersion = 2
+  const kdfInfo = "wallet-recovery:v1:todo15"
+  const kdfSalt = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+  const wrappingVersion = WrappingVersionSchema.parse(1)
+  const kdfInfoHash = encodeBytesToBase64Url(sha256(Buffer.from(kdfInfo, "utf8")))
+  const kdfSaltHash = encodeBytesToBase64Url(sha256(Buffer.from(kdfSalt, "base64url")))
+  const recoveryKeyId = DatabaseIdSchemas.recoveryKey.parse("recovery_todo15")
+  return {
+    recoveryKeyId,
+    recoveryMethodType: "random_code",
+    walletVersion,
+    dekId: TODO15_NEW_DEK,
+    kdfAlg: "HKDF-SHA256",
+    kdfSalt,
+    kdfInfo,
+    wrappingAlg: "AES-GCM-256",
+    wrappingVersion,
+    wrappedDEK: NEW_BLOB,
+    wrappedDEKNonce: NONCE_12,
+    wrappedDEKAad: encodeBytesToBase64Url(
+      createRecoveryWrappingAad({
+        purpose: "wallet-recovery-dek-wrap",
+        rp_id: RP_ID,
+        user_id: TODO15_USER,
+        wallet_id: TODO15_WALLET,
+        recovery_key_id: recoveryKeyId,
+        recovery_method_type: "random_code",
+        wallet_version: walletVersion,
+        wrapping_version: wrappingVersion,
+        wrapping_alg: "AES-GCM-256",
+        kdf_alg: "HKDF-SHA256",
+        kdf_salt_hash: kdfSaltHash,
+        kdf_info_hash: kdfInfoHash,
+        dek_id: TODO15_NEW_DEK,
+      }).hash,
+    ),
   } as const
 }
 

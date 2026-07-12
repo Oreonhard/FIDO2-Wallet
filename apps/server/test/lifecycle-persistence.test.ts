@@ -145,7 +145,7 @@ describe("phase 05 wave 1 server composition", () => {
       expect(pairingWrapping).toEqual({
         credential_id: NEW_CREDENTIAL,
         wrapped_dek: CIPHERTEXT,
-        wrapped_dek_aad_hash: HASH,
+        wrapped_dek_aad_hash: keyWrapping().wrappedDEKAad,
       })
       expect(JSON.stringify(recoveredOptions.json())).not.toMatch(
         /walletPlaintext|walletDEK|sharedSecret|recoverySecret/iu,

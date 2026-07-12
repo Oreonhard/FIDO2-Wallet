@@ -120,11 +120,19 @@ async function completeInTransaction(
   const rpId = primaryRpId(rpConfig)
   assertWalletAad({ userId, walletId, request, rpId })
   await assertCredentialsActive(transaction, userId, credentialIds(request))
+  const recoveryTargets = await activeRecoveryTargets(transaction, userId, walletId)
   const keyRows = request.activeKeyWrappings.map((wrapping) =>
     keyWrappingRow({ userId, walletId, request, wrapping, rpId }),
   )
   const recoveryRows = request.activeRecoveryWrappings.map((wrapping) =>
-    recoveryWrappingRow({ userId, walletId, request, wrapping }),
+    recoveryWrappingRow({
+      userId,
+      walletId,
+      request,
+      wrapping,
+      current: recoveryTargetFor(recoveryTargets, wrapping.recoveryKeyId),
+      rpId,
+    }),
   )
 
   await revokeOldWrappings(transaction, userId, walletId)
@@ -139,6 +147,15 @@ async function completeInTransaction(
     walletVersion: request.walletVersion,
     dekId: request.dekId,
   })
+}
+
+function recoveryTargetFor(
+  targets: Awaited<ReturnType<typeof activeRecoveryTargets>>,
+  recoveryKeyId: RotationCompleteRequest["activeRecoveryWrappings"][number]["recoveryKeyId"],
+) {
+  const target = targets.find((candidate) => candidate.recoveryKeyId === recoveryKeyId)
+  if (target === undefined) throw new DekRotationError("rotation_conflict")
+  return target
 }
 
 function lockWallet(transaction: Transaction<Database>, userId: UserId, walletId: WalletId) {

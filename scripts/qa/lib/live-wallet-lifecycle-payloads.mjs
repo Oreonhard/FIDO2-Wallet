@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { expectedPrfInput } from "../../../apps/server/src/wallet-completion/material.ts"
 import {
   createDekWrappingAad,
+  createRecoveryWrappingAad,
   createWalletBlobAad,
   encodeBytesToBase64Url,
   sha256,
@@ -148,8 +149,8 @@ function recoveryComplete(registrationPath, walletId, credentialId, output) {
   })
 }
 
-function rotateRecoveryWrapping(wrapping, walletVersion) {
-  return {
+function rotateRecoveryWrapping(wrapping, walletVersion, walletId) {
+  const rotated = {
     ...wrapping,
     walletVersion,
     dekId: ROTATED_DEK_ID,
@@ -157,8 +158,33 @@ function rotateRecoveryWrapping(wrapping, walletVersion) {
     wrappingVersion: 1,
     wrappedDEK: opaque(48),
     wrappedDEKNonce: opaque(12),
-    wrappedDEKAad: opaque(32),
   }
+  return {
+    ...rotated,
+    wrappedDEKAad: recoveryWrappingAad(rotated, walletId),
+  }
+}
+
+function recoveryWrappingAad(wrapping, walletId) {
+  const kdfInfoHash = sha256Base64UrlBytes(Buffer.from(wrapping.kdfInfo, "utf8"))
+  const kdfSaltHash = sha256Base64UrlBytes(Buffer.from(wrapping.kdfSalt, "base64url"))
+  return encodeBytesToBase64Url(
+    createRecoveryWrappingAad({
+      purpose: "wallet-recovery-dek-wrap",
+      rp_id: RP_ID,
+      user_id: USER_ID,
+      wallet_id: walletId,
+      recovery_key_id: wrapping.recoveryKeyId,
+      recovery_method_type: wrapping.recoveryMethodType,
+      wallet_version: wrapping.walletVersion,
+      wrapping_version: wrapping.wrappingVersion,
+      wrapping_alg: wrapping.wrappingAlg,
+      kdf_alg: wrapping.kdfAlg,
+      kdf_salt_hash: kdfSaltHash,
+      kdf_info_hash: kdfInfoHash,
+      dek_id: wrapping.dekId,
+    }).hash,
+  )
 }
 
 function rotationComplete(optionsPath, output) {
@@ -190,7 +216,7 @@ function rotationComplete(optionsPath, output) {
       }),
     ],
     activeRecoveryWrappings: options.recoveryWrappings.map((wrapping) =>
-      rotateRecoveryWrapping(wrapping, walletVersion),
+      rotateRecoveryWrapping(wrapping, walletVersion, options.walletId),
     ),
   })
 }

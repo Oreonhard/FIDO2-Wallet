@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer"
 import Fastify from "fastify"
 import { describe, expect, it } from "vitest"
 import {
@@ -7,6 +8,11 @@ import {
   WalletIdSchema,
   WrappingVersionSchema,
 } from "../../../packages/protocol/src/ids.ts"
+import {
+  createDekWrappingAad,
+  encodeBytesToBase64Url,
+  sha256,
+} from "../../../packages/protocol/src/index.ts"
 import { installAuthSessionRequestDecoration } from "../src/auth/auth-session-middleware.ts"
 import { InMemoryAuthSessionProvider } from "../src/auth/auth-session-provider.ts"
 import { canonicalTranscriptHash, pairingTransferAad } from "../src/pairing/client-crypto.ts"
@@ -14,6 +20,7 @@ import { createInMemoryPairingService } from "../src/pairing/in-memory.ts"
 import { registerPairingRoutes } from "../src/pairing/routes.ts"
 import type { PairingJoinResponse } from "../src/pairing/schema-types.ts"
 import { InMemoryWebAuthnChallengesRepository } from "../src/repositories/webauthn-challenges-repository.ts"
+import { expectedPrfInput, walletKekInfo } from "../src/wallet-completion/material.ts"
 import {
   InMemoryWalletRegistrationCredentialsRepository,
   InMemoryWalletRegistrationWalletsRepository,
@@ -31,6 +38,7 @@ const PUBLIC_KEY_D2 = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
 const HASH = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
 const NONCE = "AwMDAwMDAwMDAwMD"
 const CIPHERTEXT = "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+const RP_ID = "wallet.example.test"
 
 type InjectInput = {
   readonly method: "GET" | "POST"
@@ -219,15 +227,46 @@ async function pairingFixture() {
 }
 
 function keyWrapping() {
+  const wrappingVersion = WrappingVersionSchema.parse(1)
+  const prfInput = expectedPrfInput({
+    userId: USER,
+    walletId: WALLET,
+    credentialId: NEW_CREDENTIAL,
+    wrappingVersion,
+    rpId: RP_ID,
+  })
+  const kdfInfo = walletKekInfo({
+    rpId: RP_ID,
+    userId: USER,
+    walletId: WALLET,
+    credentialId: NEW_CREDENTIAL,
+    wrappingVersion,
+  })
+  const prfInputHash = encodeBytesToBase64Url(sha256(Buffer.from(prfInput, "base64url")))
+  const kdfInfoHash = encodeBytesToBase64Url(sha256(Buffer.from(kdfInfo, "utf8")))
   return {
     credentialId: NEW_CREDENTIAL,
-    prfInput: HASH,
+    prfInput,
     kdfAlg: "HKDF-SHA256",
-    kdfInfo: "wallet-kek:v1:pairing",
+    kdfInfo,
     wrappingAlg: "AES-GCM-256",
-    wrappingVersion: WrappingVersionSchema.parse(1),
+    wrappingVersion,
     wrappedDEK: CIPHERTEXT,
     wrappedDEKNonce: NONCE,
-    wrappedDEKAad: HASH,
+    wrappedDEKAad: encodeBytesToBase64Url(
+      createDekWrappingAad({
+        purpose: "wallet-dek-wrap",
+        rp_id: RP_ID,
+        user_id: USER,
+        wallet_id: WALLET,
+        credential_id: NEW_CREDENTIAL,
+        prf_input_hash: prfInputHash,
+        wrapping_version: wrappingVersion,
+        wrapping_alg: "AES-GCM-256",
+        kdf_alg: "HKDF-SHA256",
+        kdf_info_hash: kdfInfoHash,
+        dek_id: DEK,
+      }).hash,
+    ),
   } as const
 }

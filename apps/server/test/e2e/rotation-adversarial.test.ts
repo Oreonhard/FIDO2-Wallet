@@ -4,12 +4,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { Database } from "../../src/db/schema.ts"
 import {
   createTodo15App,
+  HASH_32,
   lifecycleSnapshot,
   TODO15_NEW_DEK,
   TODO15_OTHER_CREDENTIAL,
   TODO15_WALLET,
 } from "../helpers/todo15-lifecycle-fixture.ts"
-import { rotationRequest, seedTodo15Wallet } from "../helpers/todo15-lifecycle-seed.ts"
+import {
+  recoveryRotationPayload,
+  rotationRequest,
+  seedTodo15Wallet,
+} from "../helpers/todo15-lifecycle-seed.ts"
 import {
   createMigratedTestDatabase,
   type MigratedTestDatabase,
@@ -89,6 +94,36 @@ describe("Todo15 rotation adversarial cases", () => {
         error: { code: "forbidden_server_secret", message: "Request payload is invalid" },
       })
       expect(response.body).not.toContain("raw-dek")
+    } finally {
+      await app.app.close()
+    }
+  })
+
+  it.each([
+    ["kdfInfo", { kdfInfo: "wallet-recovery:v1:tampered" }],
+    ["wrappedDEKAad", { wrappedDEKAad: HASH_32 }],
+  ] as const)("Given an active recovery wrapping When rotation complete mutates recovery %s Then HTTP 400 rejects without state changes", async (_label, mutation) => {
+    await seedTodo15Wallet(database, { secondCredential: true, recovery: true })
+    const app = await createTodo15App(database)
+    const before = await lifecycleSnapshot(database)
+    const request = rotationRequest()
+    try {
+      const response = await app.app.inject({
+        method: "POST",
+        url: `/v1/wallets/${TODO15_WALLET}/rotation/complete`,
+        headers: { authorization: `Bearer ${app.token}` },
+        payload: {
+          ...request,
+          activeRecoveryWrappings: [{ ...recoveryRotationPayload(), ...mutation }],
+        },
+      })
+
+      const after = await lifecycleSnapshot(database)
+      expect({ statusCode: response.statusCode, after }).toEqual({
+        statusCode: 400,
+        after: before,
+      })
+      expect(response.json()).toMatchObject({ error: { code: "invalid_aad_hash" } })
     } finally {
       await app.app.close()
     }

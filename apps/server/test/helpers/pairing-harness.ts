@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer"
 import Fastify from "fastify"
 import type {
   CredentialId,
@@ -6,6 +7,11 @@ import type {
   WalletId,
 } from "../../../../packages/protocol/src/ids.ts"
 import { WrappingVersionSchema } from "../../../../packages/protocol/src/ids.ts"
+import {
+  createDekWrappingAad,
+  encodeBytesToBase64Url,
+  sha256,
+} from "../../../../packages/protocol/src/index.ts"
 import { installAuthSessionRequestDecoration } from "../../src/auth/auth-session-middleware.ts"
 import { InMemoryAuthSessionProvider } from "../../src/auth/auth-session-provider.ts"
 import { canonicalTranscriptHash, pairingTransferAad } from "../../src/pairing/client-crypto.ts"
@@ -13,6 +19,7 @@ import { createInMemoryPairingService } from "../../src/pairing/in-memory.ts"
 import { registerPairingRoutes } from "../../src/pairing/routes.ts"
 import type { PairingJoinResponse } from "../../src/pairing/schema-types.ts"
 import { InMemoryWebAuthnChallengesRepository } from "../../src/repositories/webauthn-challenges-repository.ts"
+import { expectedPrfInput, walletKekInfo } from "../../src/wallet-completion/material.ts"
 import {
   InMemoryWalletRegistrationCredentialsRepository,
   InMemoryWalletRegistrationWalletsRepository,
@@ -31,6 +38,7 @@ type HarnessInput = {
   readonly ciphertext: string
   readonly nonce: string
   readonly hash: string
+  readonly rpId?: string
 }
 
 type JoinedSession = PairingJoinResponse & {
@@ -55,6 +63,8 @@ export async function createPairingHarness(input: HarnessInput) {
   const wallets = new InMemoryWalletRegistrationWalletsRepository()
   const credentials = new InMemoryWalletRegistrationCredentialsRepository()
   const challengeRepository = new InMemoryWebAuthnChallengesRepository()
+  const rpConfig = pairingRpConfig()
+  const rpId = input.rpId ?? primaryRpId(rpConfig)
   await seedWallet(input, wallets)
   const webauthn = await seedPairingCredentials({
     userId: input.userId,
@@ -73,7 +83,7 @@ export async function createPairingHarness(input: HarnessInput) {
     credentials,
     challengeRepository,
     clock,
-    rpConfig: pairingRpConfig(),
+    rpConfig,
   })
   const app = Fastify()
   installAuthSessionRequestDecoration(app)
@@ -167,17 +177,7 @@ export async function createPairingHarness(input: HarnessInput) {
         payload: {
           sessionId,
           transferTranscriptHash: transferHash,
-          keyWrapping: {
-            credentialId: input.newCredentialId,
-            prfInput: input.hash,
-            kdfAlg: "HKDF-SHA256",
-            kdfInfo: "wallet-kek:v1:pairing",
-            wrappingAlg: "AES-GCM-256",
-            wrappingVersion: WrappingVersionSchema.parse(1),
-            wrappedDEK: input.ciphertext,
-            wrappedDEKNonce: input.nonce,
-            wrappedDEKAad: input.hash,
-          },
+          keyWrapping: harnessKeyWrapping(input, rpId),
         },
       }),
   }
@@ -206,4 +206,55 @@ async function seedWallet(
 function requireJoined(joined: JoinedSession | undefined): JoinedSession {
   if (joined === undefined) throw new Error("pairing_not_joined")
   return joined
+}
+
+function harnessKeyWrapping(input: HarnessInput, rpId: string) {
+  const wrappingVersion = WrappingVersionSchema.parse(1)
+  const prfInput = expectedPrfInput({
+    userId: input.userId,
+    walletId: input.walletId,
+    credentialId: input.newCredentialId,
+    wrappingVersion,
+    rpId,
+  })
+  const kdfInfo = walletKekInfo({
+    rpId,
+    userId: input.userId,
+    walletId: input.walletId,
+    credentialId: input.newCredentialId,
+    wrappingVersion,
+  })
+  const prfInputHash = encodeBytesToBase64Url(sha256(Buffer.from(prfInput, "base64url")))
+  const kdfInfoHash = encodeBytesToBase64Url(sha256(Buffer.from(kdfInfo, "utf8")))
+  return {
+    credentialId: input.newCredentialId,
+    prfInput,
+    kdfAlg: "HKDF-SHA256",
+    kdfInfo,
+    wrappingAlg: "AES-GCM-256",
+    wrappingVersion,
+    wrappedDEK: input.ciphertext,
+    wrappedDEKNonce: input.nonce,
+    wrappedDEKAad: encodeBytesToBase64Url(
+      createDekWrappingAad({
+        purpose: "wallet-dek-wrap",
+        rp_id: rpId,
+        user_id: input.userId,
+        wallet_id: input.walletId,
+        credential_id: input.newCredentialId,
+        prf_input_hash: prfInputHash,
+        wrapping_version: wrappingVersion,
+        wrapping_alg: "AES-GCM-256",
+        kdf_alg: "HKDF-SHA256",
+        kdf_info_hash: kdfInfoHash,
+        dek_id: input.dekId,
+      }).hash,
+    ),
+  } as const
+}
+
+function primaryRpId(rpConfig: ReturnType<typeof pairingRpConfig>): string {
+  const rpId = rpConfig.rpIds[0]
+  if (rpId === undefined) throw new Error("missing_pairing_rp_id")
+  return rpId
 }

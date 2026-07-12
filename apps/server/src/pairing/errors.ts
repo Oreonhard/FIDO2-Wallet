@@ -7,6 +7,7 @@ export type PairingErrorCode =
   | "pairing_sas_mismatch"
   | "pairing_transcript_mismatch"
   | "pairing_credential_mismatch"
+  | "invalid_aad_hash"
 
 export type PairingCryptoErrorCode = "pairing_dek_authentication_failed"
 
@@ -19,6 +20,7 @@ const ERROR_MESSAGES: Record<PairingErrorCode, string> = {
   pairing_sas_mismatch: "Pairing SAS confirmation failed",
   pairing_transcript_mismatch: "Pairing transcript is stale",
   pairing_credential_mismatch: "Pairing credential binding failed",
+  invalid_aad_hash: "AAD hash metadata is invalid",
 }
 
 export class PairingError extends Error {

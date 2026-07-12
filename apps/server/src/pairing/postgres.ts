@@ -34,6 +34,7 @@ export function createPostgresPairingService(options: {
     store: new PostgresPairingStore(options.database),
     clock: options.clock,
     assertionVerifier: new AssertionVerifier({ challenges, rpConfig }),
+    rpConfig,
   })
 }
 
