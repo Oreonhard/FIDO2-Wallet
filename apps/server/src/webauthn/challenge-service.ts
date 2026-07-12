@@ -46,15 +46,18 @@ export class ChallengeService {
     readonly ceremony: WebAuthnCeremony
     readonly ttlMs?: number
     readonly id?: ChallengeId
+    readonly idForChallenge?: (challenge: string) => ChallengeId
   }): Promise<{ readonly id: ChallengeId; readonly challenge: string }> {
     const ttlMs = input.ttlMs ?? DEFAULT_CHALLENGE_TTL_MS
     if (!Number.isSafeInteger(ttlMs) || ttlMs < 1 || ttlMs > MAX_CHALLENGE_TTL_MS) {
       throw new ChallengeError("challenge_ttl_invalid")
     }
 
-    const id =
-      input.id ?? ChallengeIdSchema.parse(`challenge_${randomBytes(18).toString("base64url")}`)
     const challenge = randomBytes(32).toString("base64url")
+    const id =
+      input.id ??
+      input.idForChallenge?.(challenge) ??
+      ChallengeIdSchema.parse(`challenge_${randomBytes(18).toString("base64url")}`)
     const inserted = await this.#repository.insert({
       id,
       challenge,

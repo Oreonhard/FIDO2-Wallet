@@ -130,7 +130,7 @@ describe("prf-self-test-complete postgres", () => {
       expect(complete.statusCode).toBe(200)
       expect(WalletCompleteResponseSchema.parse(complete.json())).toMatchObject({
         walletId: initialized.walletId,
-        walletVersion: 2,
+        walletVersion: 1,
       })
       const wallet = await database
         .selectFrom("wallets")
@@ -144,11 +144,11 @@ describe("prf-self-test-complete postgres", () => {
         .executeTakeFirstOrThrow()
       expect(wallet).toMatchObject({
         status: "active",
-        wallet_version: 2,
+        wallet_version: 1,
         encrypted_blob: "q2xpZW50LWVuY3J5cHRlZC13YWxsZXQtYmxvYg",
       })
       expect(wrapping).toEqual({
-        wallet_version: 2,
+        wallet_version: 1,
         credential_id: registered.credentialId,
         active: true,
         wrapped_dek: "d3JhcHBlZC1kZWstY2lwaGVydGV4dC13aXRoLXRhZw",

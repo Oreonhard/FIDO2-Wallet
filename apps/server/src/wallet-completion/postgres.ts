@@ -102,7 +102,6 @@ class PostgresWalletCompletionStore implements WalletCompletionStore {
     const updated = await this.#database
       .updateTable("wallets")
       .set({
-        wallet_version: sql<number>`wallet_version + 1`,
         encrypted_blob: input.ciphertext.encryptedBlob,
         encrypted_blob_nonce: input.ciphertext.encryptedBlobNonce,
         encrypted_blob_aad_hash: input.ciphertext.encryptedBlobAadHash,

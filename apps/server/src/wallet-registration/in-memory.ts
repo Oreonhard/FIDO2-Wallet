@@ -73,10 +73,8 @@ export class InMemoryWalletRegistrationWalletsRepository
     if (wallet === undefined) return { kind: "wallet_not_found" }
     if (wallet.status !== "initializing") return { kind: "wallet_already_completed" }
     if (wallet.walletVersion !== input.expectedWalletVersion) return { kind: "conflict" }
-    const walletVersion = wallet.walletVersion + 1
     this.#wallets.set(input.walletId, {
       ...wallet,
-      walletVersion,
       encryptedBlob: input.ciphertext.encryptedBlob,
       encryptedBlobNonce: input.ciphertext.encryptedBlobNonce,
       encryptedBlobAadHash: input.ciphertext.encryptedBlobAadHash,
@@ -85,7 +83,7 @@ export class InMemoryWalletRegistrationWalletsRepository
       dekId: input.ciphertext.dekId,
       status: "active",
     })
-    return { kind: "completed", walletVersion }
+    return { kind: "completed", walletVersion: wallet.walletVersion }
   }
 }
 

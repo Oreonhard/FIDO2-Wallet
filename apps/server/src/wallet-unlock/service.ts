@@ -1,3 +1,6 @@
+import { Buffer } from "node:buffer"
+import { createHash } from "node:crypto"
+import { z as zod } from "zod"
 import {
   type ChallengeId,
   ChallengeIdSchema,
@@ -17,6 +20,7 @@ import type { SignCountReliability } from "../repositories/webauthn-credentials-
 import { expectedPrfInput } from "../wallet-completion/material.ts"
 import type { AssertionVerifier } from "../webauthn/assertion-verifier.ts"
 import type { ChallengeService } from "../webauthn/challenge-service.ts"
+import { WebAuthnVerificationError } from "../webauthn/registration-verifier.ts"
 import type { RpConfig } from "../webauthn/rp-config.ts"
 import { WalletUnlockError } from "./errors.ts"
 import type {
@@ -27,6 +31,12 @@ import type {
 } from "./repositories.ts"
 
 const UNLOCK_CHALLENGE_TTL_MS = 120_000
+const WebAuthnChallengeSchema = zod
+  .string()
+  .min(1)
+  .max(16_384)
+  .regex(/^[A-Za-z0-9_-]+$/u)
+const ClientDataChallengeSchema = zod.object({ challenge: WebAuthnChallengeSchema })
 
 export class WalletUnlockService {
   readonly #store: WalletUnlockStore
@@ -81,7 +91,7 @@ export class WalletUnlockService {
     if (materials.length === 0) throw new WalletUnlockError("no_eligible_credentials")
     const rpId = primaryRpId(this.#rpConfig)
     const issued = await this.#challenges.issue({
-      id: unlockChallengeIdForWallet(walletId),
+      idForChallenge: (challenge) => unlockChallengeIdForWalletChallenge({ walletId, challenge }),
       userId,
       ceremony: "authentication",
       ttlMs: UNLOCK_CHALLENGE_TTL_MS,
@@ -118,7 +128,10 @@ export class WalletUnlockService {
     if (material === undefined) throw new WalletUnlockError("credential_map_mismatch")
     const verification = await this.#assertionVerifier.verify({
       userId,
-      challengeId: unlockChallengeIdForWallet(walletId),
+      challengeId: unlockChallengeIdForWalletChallenge({
+        walletId,
+        challenge: assertionChallenge(request.assertionResponse),
+      }),
       credential: {
         webAuthnCredentialId: material.credential.webAuthnCredentialId,
         publicKey: material.credential.publicKeyCose,
@@ -176,8 +189,33 @@ function reliabilityForPolicy(
   }
 }
 
-function unlockChallengeIdForWallet(walletId: WalletId): ChallengeId {
-  return ChallengeIdSchema.parse(`challenge_${walletId.slice("wallet_".length)}_unlock`)
+function unlockChallengeIdForWalletChallenge(input: {
+  readonly walletId: WalletId
+  readonly challenge: string
+}): ChallengeId {
+  const digest = createHash("sha256")
+    .update(input.walletId)
+    .update("\0")
+    .update(input.challenge)
+    .digest("base64url")
+  return ChallengeIdSchema.parse(`challenge_unlock_${digest}`)
+}
+
+function assertionChallenge(response: UnlockVerifyRequest["assertionResponse"]): string {
+  let decoded: unknown
+  try {
+    decoded = JSON.parse(
+      Buffer.from(response.response.clientDataJSON, "base64url").toString("utf8"),
+    )
+  } catch (error) {
+    if (error instanceof Error) {
+      throw new WebAuthnVerificationError("assertion_response_invalid", { cause: error })
+    }
+    throw error
+  }
+  const parsed = ClientDataChallengeSchema.safeParse(decoded)
+  if (!parsed.success) throw new WebAuthnVerificationError("assertion_response_invalid")
+  return parsed.data.challenge
 }
 
 function primaryRpId(rpConfig: RpConfig): string {
