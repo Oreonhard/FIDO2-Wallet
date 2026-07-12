@@ -106,25 +106,55 @@ class AndroidWalletLocalCrypto(
   }
 
   private suspend fun deriveLocalKek(request: WalletCreateRequest, prfInput: ByteArray): LocalKek =
-    deriveLocalKek(request.rpId, request.userId, request.walletId, request.credentialId, request.wrappingVersion, prfInput)
+    deriveLocalKek(
+      KekDerivationContext(
+        rpId = request.rpId,
+        userId = request.userId,
+        walletId = request.walletId,
+        credentialId = request.credentialId,
+        wrappingVersion = request.wrappingVersion,
+        challengeBase64Url = request.challengeBase64Url,
+        userVerification = request.userVerification,
+        credentialTransports = request.credentialTransports,
+        timeoutMilliseconds = request.timeoutMilliseconds,
+      ),
+      prfInput,
+    )
 
   private suspend fun deriveLocalKek(request: WalletUnlockRequest, prfInput: ByteArray): LocalKek =
-    deriveLocalKek(request.rpId, request.userId, request.walletId, request.credentialId, request.wrappingVersion, prfInput)
+    deriveLocalKek(
+      KekDerivationContext(
+        rpId = request.rpId,
+        userId = request.userId,
+        walletId = request.walletId,
+        credentialId = request.credentialId,
+        wrappingVersion = request.wrappingVersion,
+        challengeBase64Url = request.challengeBase64Url,
+        userVerification = request.userVerification,
+        credentialTransports = request.credentialTransports,
+        timeoutMilliseconds = request.timeoutMilliseconds,
+      ),
+      prfInput,
+    )
 
   private suspend fun deriveLocalKek(
-    rpId: String,
-    userId: String,
-    walletId: String,
-    credentialId: String,
-    wrappingVersion: Int,
+    context: KekDerivationContext,
     prfInput: ByteArray,
   ): LocalKek {
-    val info = "$HKDF_INFO_LABEL$rpId$userId$walletId$credentialId$wrappingVersion"
+    val info = "$HKDF_INFO_LABEL${context.rpId}${context.userId}${context.walletId}${context.credentialId}${context.wrappingVersion}"
     val key =
       try {
         prfProvider.deriveLocalKey(
-          PasskeyPrfRequest(credentialId, walletBase64Encode(prfInput)),
-          PrfKeyDerivationParameters(hkdfSalt(rpId, userId, walletId), info.encodeToByteArray()),
+          PasskeyPrfRequest(
+            credentialId = context.credentialId,
+            inputBase64Url = walletBase64Encode(prfInput),
+            rpId = context.rpId,
+            challengeBase64Url = context.challengeBase64Url,
+            userVerification = context.userVerification,
+            credentialTransports = context.credentialTransports,
+            timeoutMilliseconds = context.timeoutMilliseconds,
+          ),
+          PrfKeyDerivationParameters(hkdfSalt(context.rpId, context.userId, context.walletId), info.encodeToByteArray()),
         )
       } catch (error: PasskeyPrfProviderException) {
         val code =
@@ -137,6 +167,18 @@ class AndroidWalletLocalCrypto(
       }
     return LocalKek(key, info, walletSha256(info.encodeToByteArray()))
   }
+
+  private data class KekDerivationContext(
+    val rpId: String,
+    val userId: String,
+    val walletId: String,
+    val credentialId: String,
+    val wrappingVersion: Int,
+    val challengeBase64Url: String,
+    val userVerification: String,
+    val credentialTransports: List<String>,
+    val timeoutMilliseconds: Long?,
+  )
 
   private fun unwrapWalletDek(
     request: WalletUnlockRequest,

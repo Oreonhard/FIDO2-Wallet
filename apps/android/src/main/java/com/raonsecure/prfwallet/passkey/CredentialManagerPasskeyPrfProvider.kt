@@ -54,9 +54,13 @@ class CredentialManagerPasskeyPrfProvider(
 
   private fun assertionRequestJson(request: PasskeyPrfRequest): String =
     JSONObject()
-      .put("challenge", request.challengeBase64Url ?: "")
-      .put("rpId", request.rpId ?: "")
-      .put("allowCredentials", listOf(JSONObject().put("type", "public-key").put("id", request.credentialId)))
+      .put("challenge", request.challengeBase64Url.requireRequestValue())
+      .put("rpId", request.rpId.requireRequestValue())
+      .put("userVerification", request.userVerification.requireRequestValue())
+      .apply {
+        request.timeoutMilliseconds?.let { put("timeout", it) }
+      }
+      .put("allowCredentials", listOf(credentialDescriptor(request)))
       .put(
         "extensions",
         JSONObject()
@@ -70,4 +74,17 @@ class CredentialManagerPasskeyPrfProvider(
           ),
       )
       .toString()
+
+  private fun credentialDescriptor(request: PasskeyPrfRequest): JSONObject =
+    JSONObject()
+      .put("type", "public-key")
+      .put("id", request.credentialId)
+      .apply {
+        if (request.credentialTransports.isNotEmpty()) {
+          put("transports", request.credentialTransports)
+        }
+      }
+
+  private fun String?.requireRequestValue(): String =
+    takeUnless(String?::isNullOrEmpty) ?: throw PasskeyPrfProviderException(PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS)
 }

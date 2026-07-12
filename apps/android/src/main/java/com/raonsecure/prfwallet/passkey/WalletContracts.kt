@@ -32,6 +32,10 @@ data class WalletCreateRequest(
   val clientRandom: ByteArray,
   val serverRandom: ByteArray,
   val walletPlaintext: ByteArray,
+  val challengeBase64Url: String = "",
+  val userVerification: String = "required",
+  val credentialTransports: List<String> = emptyList(),
+  val timeoutMilliseconds: Long? = null,
 )
 
 data class WalletUnlockRequest(
@@ -43,6 +47,10 @@ data class WalletUnlockRequest(
   val clientRandom: ByteArray,
   val serverRandom: ByteArray,
   val persistedWallet: PersistedWalletBlob,
+  val challengeBase64Url: String = "",
+  val userVerification: String = "required",
+  val credentialTransports: List<String> = emptyList(),
+  val timeoutMilliseconds: Long? = null,
 )
 
 data class PrfSelfTestRequest(

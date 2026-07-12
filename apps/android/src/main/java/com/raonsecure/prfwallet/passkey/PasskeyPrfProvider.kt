@@ -15,6 +15,9 @@ data class PasskeyPrfRequest(
   val requestJson: String? = null,
   val rpId: String? = null,
   val challengeBase64Url: String? = null,
+  val userVerification: String? = null,
+  val credentialTransports: List<String> = emptyList(),
+  val timeoutMilliseconds: Long? = null,
 )
 
 class PrfKeyDerivationParameters(

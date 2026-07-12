@@ -11,12 +11,13 @@ import org.json.JSONObject
 
 private const val TEST_RP_ID = "wallet.example"
 private const val TEST_CHALLENGE = "dGVzdC1jaGFsbGVuZ2U"
+private const val TEST_USER_VERIFICATION = "required"
 
 class CredentialManagerPrfProviderTest {
   @Test
   fun adapterDerivesLocalKeyFromCredentialManagerPrfJsonWithoutExposingRawBytes() = runTest {
     val fixture = WalletCryptoFixture.load()
-    val requestJson = validAssertionRequestJson(fixture)
+    val requestJson = requestJson(fixture)
     val gateway = FakeCredentialManagerGateway(authenticationJson(fixture, includePrf = true))
     val provider = CredentialManagerPasskeyPrfProvider(gateway)
 
@@ -52,7 +53,7 @@ class CredentialManagerPrfProviderTest {
 
     val error = captureProviderError {
       provider.deriveLocalKey(
-        assertionRequest(fixture, validAssertionRequestJson(fixture)),
+        assertionRequest(fixture, requestJson(fixture)),
         PrfKeyDerivationParameters(salt = ByteArray(32), info = fixture.expectedKdfInfo.encodeToByteArray()),
       )
     }
@@ -86,7 +87,7 @@ class CredentialManagerPrfProviderTest {
         providerError(
           fixture = fixture,
           gateway = FakeCredentialManagerGateway(responseJson),
-          requestJson = validAssertionRequestJson(fixture),
+          requestJson = requestJson(fixture),
         )
       assertEquals("$caseName must fail through the provider boundary", PasskeyPrfProviderError.PRF_NOT_RETURNED, error.code)
     }
@@ -101,6 +102,7 @@ class CredentialManagerPrfProviderTest {
         "extra_credential" to requestJson(fixture, extraCredential = true),
         "missing_rp_id" to requestJson(fixture, includeRpId = false),
         "missing_challenge" to requestJson(fixture, includeChallenge = false),
+        "missing_user_verification" to requestJson(fixture, includeUserVerification = false),
         "allow_credentials_mismatch" to requestJson(fixture, allowedCredentialId = "other-credential"),
         "unexpected_prf_key" to requestJson(fixture, includeUnknownPrfKey = true),
         "unexpected_second" to requestJson(fixture, includeSecond = true),
@@ -185,9 +187,8 @@ private fun assertionRequest(
     requestJson = requestJson,
     rpId = TEST_RP_ID,
     challengeBase64Url = TEST_CHALLENGE,
+    userVerification = TEST_USER_VERIFICATION,
   )
-
-private fun validAssertionRequestJson(fixture: WalletCryptoFixture): String = requestJson(fixture)
 
 private fun requestJson(
   fixture: WalletCryptoFixture,
@@ -195,6 +196,7 @@ private fun requestJson(
   extraCredential: Boolean = false,
   includeRpId: Boolean = true,
   includeChallenge: Boolean = true,
+  includeUserVerification: Boolean = true,
   allowedCredentialId: String = fixture.credentialId,
   includeUnknownPrfKey: Boolean = false,
   includeSecond: Boolean = false,
@@ -209,6 +211,7 @@ private fun requestJson(
     .apply {
       if (includeChallenge) put("challenge", TEST_CHALLENGE)
       if (includeRpId) put("rpId", TEST_RP_ID)
+      if (includeUserVerification) put("userVerification", TEST_USER_VERIFICATION)
     }
     .put(
       "allowCredentials",

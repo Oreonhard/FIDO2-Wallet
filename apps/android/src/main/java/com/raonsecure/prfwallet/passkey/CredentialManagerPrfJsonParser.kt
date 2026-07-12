@@ -7,24 +7,34 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object CredentialManagerPrfJson {
+  private val assertionRootKeys = setOf("challenge", "rpId", "userVerification", "allowCredentials", "extensions")
+  private val assertionRootOptionalKeys = setOf("timeout")
+  private val allowCredentialKeys = setOf("type", "id")
+  private val allowCredentialOptionalKeys = setOf("transports")
+  private val allowedTransports = setOf("ble", "cable", "hybrid", "internal", "nfc", "smart-card", "usb")
+
   fun requireValidAssertionRequest(
     request: PasskeyPrfRequest,
     requestJson: String,
   ) {
     parseBoundary(PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS) {
       val root = JSONObject(requestJson)
-      requireExactKeys(root, setOf("challenge", "rpId", "allowCredentials", "extensions"), PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS)
+      requireAllowedKeys(root, assertionRootKeys, assertionRootOptionalKeys, PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS)
       val rpId = request.rpId.requireRequestValue()
       val challenge = request.challengeBase64Url.requireRequestValue()
+      val userVerification = request.userVerification.requireRequestValue()
       requireString(root, "rpId", PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS, rpId)
       requireString(root, "challenge", PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS, challenge)
+      requireString(root, "userVerification", PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS, userVerification)
+      requireOptionalTimeout(root)
 
       val allowed = requireArray(root, "allowCredentials", PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS)
       if (allowed.length() != 1) invalidRequest()
       val credential = allowed.opt(0) as? JSONObject ?: invalidRequest()
-      requireExactKeys(credential, setOf("type", "id"), PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS)
+      requireAllowedKeys(credential, allowCredentialKeys, allowCredentialOptionalKeys, PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS)
       requireString(credential, "type", PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS, "public-key")
       requireString(credential, "id", PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS, request.credentialId)
+      requireOptionalTransports(credential, request.credentialTransports)
 
       val extensions = requireObject(root, "extensions", PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS)
       requireExactKeys(extensions, setOf("prf"), PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS)
@@ -144,6 +154,35 @@ internal object CredentialManagerPrfJson {
     if (source.keys().asSequence().toSet() != expected) {
       throw PasskeyPrfProviderException(code)
     }
+  }
+
+  private fun requireAllowedKeys(
+    source: JSONObject,
+    required: Set<String>,
+    optional: Set<String>,
+    code: PasskeyPrfProviderError,
+  ) {
+    val keys = source.keys().asSequence().toSet()
+    if (!keys.containsAll(required) || keys.any { it !in required && it !in optional }) {
+      throw PasskeyPrfProviderException(code)
+    }
+  }
+
+  private fun requireOptionalTimeout(root: JSONObject) {
+    if (!root.has("timeout")) return
+    val timeout = root.opt("timeout") as? Number ?: invalidRequest()
+    if (timeout.toLong() <= 0L || timeout.toDouble() % 1.0 != 0.0) invalidRequest()
+  }
+
+  private fun requireOptionalTransports(
+    credential: JSONObject,
+    expectedTransports: List<String>,
+  ) {
+    if (!credential.has("transports")) return
+    val transports = requireArray(credential, "transports", PasskeyPrfProviderError.INVALID_DERIVATION_PARAMETERS)
+    val values = (0 until transports.length()).map { transports.opt(it) as? String ?: invalidRequest() }
+    if (values.any { it !in allowedTransports }) invalidRequest()
+    if (expectedTransports.isNotEmpty() && values != expectedTransports) invalidRequest()
   }
 
   private fun deriveLocalKeyFromPrfOutput(
