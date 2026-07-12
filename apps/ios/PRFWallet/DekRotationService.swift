@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public enum DekRotationError: Error, Equatable, Sendable {
@@ -89,12 +90,24 @@ public struct WalletRotationCompleteRequest: Sendable, Equatable {
   }
 }
 
+typealias DekRotationSensitiveBufferFactory = @Sendable (Data, DekRotationSensitiveMaterial) -> SensitiveBuffer
+
 @available(macOS 11.0, iOS 14.0, *)
 public struct DekRotationService: Sendable {
   private let randomSource: WalletRandomSource
+  private let makeSensitiveBuffer: DekRotationSensitiveBufferFactory
 
   public init(randomSource: WalletRandomSource = SystemWalletRandomSource()) {
     self.randomSource = randomSource
+    makeSensitiveBuffer = { data, _ in SensitiveBuffer(data) }
+  }
+
+  init(
+    randomSource: WalletRandomSource = SystemWalletRandomSource(),
+    sensitiveBufferFactory: @escaping DekRotationSensitiveBufferFactory
+  ) {
+    self.randomSource = randomSource
+    makeSensitiveBuffer = sensitiveBufferFactory
   }
 
   public func rotate(_ request: DekRotationRequest) throws -> WalletRotationCompleteRequest {
@@ -103,11 +116,13 @@ public struct DekRotationService: Sendable {
       throw DekRotationError.noActiveCredentialWrappings
     }
     let nextWalletVersion = request.currentWalletVersion + 1
-    let walletDEK = try randomSource.randomData(byteCount: WalletCrypto.keyBytes)
-    guard walletDEK.count == WalletCrypto.keyBytes else {
+    let walletDEK = makeSensitiveBuffer(try randomSource.randomData(byteCount: WalletCrypto.keyBytes), .walletDEK)
+    defer { walletDEK.zeroize() }
+    guard walletDEK.length == WalletCrypto.keyBytes else {
       throw WalletCreateUnlockError.invalidKeyLength
     }
-    let blobNonce = try randomSource.randomData(byteCount: WalletCrypto.nonceBytes)
+    let blobNonce = makeSensitiveBuffer(try randomSource.randomData(byteCount: WalletCrypto.nonceBytes), .blobNonce)
+    defer { blobNonce.zeroize() }
     let walletAAD = WalletCrypto.walletBlobAAD(
       rpID: request.identity.rpID,
       userID: request.identity.userID,
@@ -116,8 +131,8 @@ public struct DekRotationService: Sendable {
       blobVersion: request.nextBlobVersion,
       dekID: request.nextDekID
     )
-    let encryptedBlob = try WalletCrypto.encryptWithRawKey(
-      key: walletDEK,
+    let encryptedBlob = try encryptWalletBlob(
+      walletDEK: walletDEK,
       nonce: blobNonce,
       plaintext: request.plaintext,
       aad: walletAAD
@@ -135,24 +150,17 @@ public struct DekRotationService: Sendable {
       dekID: request.nextDekID,
       aeadAlg: "AES-GCM-256",
       encryptedWalletBlob: WalletBase64URL.encode(encryptedBlob),
-      encryptedBlobNonce: WalletBase64URL.encode(blobNonce),
+      encryptedBlobNonce: base64Encode(blobNonce),
       encryptedBlobAad: WalletCrypto.aadHash(walletAAD),
       activeKeyWrappings: keyWrappings,
       activeRecoveryWrappings: recoveryWrappings
     )
   }
 
-  private func activeCredential(
-    _ input: CredentialRotationInput
-  ) -> ActiveCredentialRotationInput? {
+  private func activeCredential(_ input: CredentialRotationInput) -> ActiveCredentialRotationInput? {
     switch input {
     case .active(let credentialID, let prfInput, let localPRFOutput, let wrappingVersion):
-      ActiveCredentialRotationInput(
-        credentialID: credentialID,
-        prfInput: prfInput,
-        localPRFOutput: localPRFOutput,
-        wrappingVersion: wrappingVersion
-      )
+      ActiveCredentialRotationInput(credentialID: credentialID, prfInput: prfInput, localPRFOutput: localPRFOutput, wrappingVersion: wrappingVersion)
     case .revoked:
       nil
     }
@@ -160,9 +168,11 @@ public struct DekRotationService: Sendable {
 
   private func wrapCredentialDEK(
     _ input: ActiveCredentialRotationInput,
-    walletDEK: Data,
+    walletDEK: SensitiveBuffer,
     request: DekRotationRequest
   ) throws -> WalletKeyWrapping {
+    let prfOutput = makeSensitiveBuffer(input.localPRFOutput, .credentialPRFOutput(credentialID: input.credentialID))
+    defer { prfOutput.zeroize() }
     let kdfInfo = WalletCrypto.kdfInfo(
       rpID: request.identity.rpID,
       userID: request.identity.userID,
@@ -170,16 +180,10 @@ public struct DekRotationService: Sendable {
       credentialID: input.credentialID,
       wrappingVersion: input.wrappingVersion
     )
-    let kek = try PRFLocalKeyDerivation.derive(
-      prfOutput: input.localPRFOutput,
-      parameters: PRFKeyDerivationParameters(
-        salt: WalletCrypto.hkdfSalt(
-          rpID: request.identity.rpID,
-          userID: request.identity.userID,
-          walletID: request.identity.walletID
-        ),
-        info: Data(kdfInfo.utf8)
-      )
+    let kek = try deriveCredentialKEK(
+      prfOutput: prfOutput,
+      request: request,
+      kdfInfo: kdfInfo
     )
     let prfInputHash = WalletBase64URL.encode(WalletCrypto.sha256(input.prfInput))
     let kdfInfoHash = WalletBase64URL.encode(WalletCrypto.sha256(Data(kdfInfo.utf8)))
@@ -193,8 +197,12 @@ public struct DekRotationService: Sendable {
       kdfInfoHash: kdfInfoHash,
       dekID: request.nextDekID
     )
-    let nonce = try randomSource.randomData(byteCount: WalletCrypto.nonceBytes)
-    let wrappedDEK = try kek.seal(walletDEK, nonce: nonce, authenticatedData: Data(aad.utf8))
+    let nonce = makeSensitiveBuffer(
+      try randomSource.randomData(byteCount: WalletCrypto.nonceBytes),
+      .credentialWrappingNonce(credentialID: input.credentialID)
+    )
+    defer { nonce.zeroize() }
+    let wrappedDEK = try sealWalletDEK(walletDEK, using: kek, nonce: nonce, aad: aad)
     return WalletKeyWrapping(
       credentialID: input.credentialID,
       prfInput: WalletBase64URL.encode(input.prfInput),
@@ -203,29 +211,128 @@ public struct DekRotationService: Sendable {
       wrappingAlg: "AES-GCM-256",
       wrappingVersion: input.wrappingVersion,
       wrappedDEK: WalletBase64URL.encode(wrappedDEK),
-      wrappedDEKNonce: WalletBase64URL.encode(nonce),
+      wrappedDEKNonce: base64Encode(nonce),
       wrappedDEKAad: WalletCrypto.aadHash(aad)
     )
   }
 
   private func wrapRecoveryDEK(
     _ input: RecoveryRotationInput,
-    walletDEK: Data,
+    walletDEK: SensitiveBuffer,
     request: DekRotationRequest
   ) throws -> RecoveryWrapping {
-    try RecoveryKeyService(randomSource: RecoveryRandomAdapter(randomSource)).wrap(
-      walletDEK: walletDEK,
-      key: input.key,
-      context: RecoveryWrappingContext(
-        rpID: request.identity.rpID,
-        userID: request.identity.userID,
-        walletID: request.identity.walletID,
-        walletVersion: request.currentWalletVersion + 1,
-        dekID: request.nextDekID,
-        recoveryKeyID: input.recoveryKeyID,
-        wrappingVersion: input.wrappingVersion
+    try withZeroizedDataCopy(walletDEK) { walletDEKData in
+      try RecoveryKeyService(randomSource: RecoveryRandomAdapter(randomSource)).wrap(
+        walletDEK: walletDEKData,
+        key: input.key,
+        context: RecoveryWrappingContext(
+          rpID: request.identity.rpID, userID: request.identity.userID,
+          walletID: request.identity.walletID,
+          walletVersion: request.currentWalletVersion + 1,
+          dekID: request.nextDekID, recoveryKeyID: input.recoveryKeyID,
+          wrappingVersion: input.wrappingVersion
+        )
       )
+    }
+  }
+}
+
+@available(macOS 11.0, iOS 14.0, *)
+private func encryptWalletBlob(
+  walletDEK: SensitiveBuffer,
+  nonce: SensitiveBuffer,
+  plaintext: Data,
+  aad: String
+) throws -> Data {
+  guard walletDEK.length == WalletCrypto.keyBytes else {
+    throw WalletCreateUnlockError.invalidKeyLength
+  }
+  guard nonce.length == WalletCrypto.nonceBytes else {
+    throw WalletCreateUnlockError.invalidRandomLength
+  }
+  return try walletDEK.withUnsafeBytes { keyBytes in
+    try nonce.withUnsafeBytes { nonceBytes in
+      let sealed = try AES.GCM.seal(
+        plaintext,
+        using: SymmetricKey(data: keyBytes),
+        nonce: AES.GCM.Nonce(data: nonceBytes),
+        authenticating: [UInt8](aad.utf8)
+      )
+      guard let combined = sealed.combined else {
+        throw WalletCreateUnlockError.cryptoFailed
+      }
+      return Data(combined.dropFirst(WalletCrypto.nonceBytes))
+    }
+  }
+}
+
+@available(macOS 11.0, iOS 14.0, *)
+private func deriveCredentialKEK(
+  prfOutput: SensitiveBuffer,
+  request: DekRotationRequest,
+  kdfInfo: String
+) throws -> SymmetricKey {
+  guard prfOutput.length == WalletCrypto.keyBytes else {
+    throw PasskeyPRFProviderError.invalidDerivationParameters
+  }
+  let salt = WalletCrypto.hkdfSalt(
+    rpID: request.identity.rpID,
+    userID: request.identity.userID,
+    walletID: request.identity.walletID
+  )
+  let info = [UInt8](kdfInfo.utf8)
+  return prfOutput.withUnsafeBytes { prfBytes in
+    HKDF<SHA256>.deriveKey(
+      inputKeyMaterial: SymmetricKey(data: prfBytes),
+      salt: salt,
+      info: info,
+      outputByteCount: WalletCrypto.keyBytes
     )
+  }
+}
+
+@available(macOS 11.0, iOS 14.0, *)
+private func sealWalletDEK(
+  _ walletDEK: SensitiveBuffer,
+  using key: SymmetricKey,
+  nonce: SensitiveBuffer,
+  aad: String
+) throws -> Data {
+  guard nonce.length == WalletCrypto.nonceBytes else {
+    throw WalletCreateUnlockError.invalidRandomLength
+  }
+  return try walletDEK.withUnsafeBytes { walletDEKBytes in
+    try nonce.withUnsafeBytes { nonceBytes in
+      let sealed = try AES.GCM.seal(
+        walletDEKBytes,
+        using: key,
+        nonce: AES.GCM.Nonce(data: nonceBytes),
+        authenticating: [UInt8](aad.utf8)
+      )
+      guard let combined = sealed.combined else {
+        throw WalletCreateUnlockError.cryptoFailed
+      }
+      return Data(combined.dropFirst(WalletCrypto.nonceBytes))
+    }
+  }
+}
+
+private func base64Encode(_ buffer: SensitiveBuffer) -> String {
+  buffer.withUnsafeBytes { bytes in
+    var data = Data(bytes)
+    defer { data.resetBytes(in: 0..<data.count) }
+    return WalletBase64URL.encode(data)
+  }
+}
+
+private func withZeroizedDataCopy<Result>(
+  _ buffer: SensitiveBuffer,
+  _ body: (inout Data) throws -> Result
+) rethrows -> Result {
+  try buffer.withUnsafeBytes { bytes in
+    var data = Data(bytes)
+    defer { data.resetBytes(in: 0..<data.count) }
+    return try body(&data)
   }
 }
 
@@ -253,8 +360,7 @@ private func keyWrappingPayload(_ wrapping: WalletKeyWrapping) -> [String: Any] 
     "credentialId": wrapping.credentialID, "prfInput": wrapping.prfInput,
     "kdfAlg": wrapping.kdfAlg, "kdfInfo": wrapping.kdfInfo,
     "wrappingAlg": wrapping.wrappingAlg, "wrappingVersion": wrapping.wrappingVersion,
-    "wrappedDEK": wrapping.wrappedDEK, "wrappedDEKNonce": wrapping.wrappedDEKNonce,
-    "wrappedDEKAad": wrapping.wrappedDEKAad,
+    "wrappedDEK": wrapping.wrappedDEK, "wrappedDEKNonce": wrapping.wrappedDEKNonce, "wrappedDEKAad": wrapping.wrappedDEKAad,
   ]
 }
 
@@ -264,7 +370,6 @@ private func recoveryWrappingPayload(_ wrapping: RecoveryWrapping) -> [String: A
     "walletVersion": wrapping.walletVersion, "dekId": wrapping.dekID,
     "kdfAlg": wrapping.kdfAlg, "kdfSalt": wrapping.kdfSalt, "kdfInfo": wrapping.kdfInfo,
     "wrappingAlg": wrapping.wrappingAlg, "wrappingVersion": wrapping.wrappingVersion,
-    "wrappedDEK": wrapping.wrappedDEK, "wrappedDEKNonce": wrapping.wrappedDEKNonce,
-    "wrappedDEKAad": wrapping.wrappedDEKAad,
+    "wrappedDEK": wrapping.wrappedDEK, "wrappedDEKNonce": wrapping.wrappedDEKNonce, "wrappedDEKAad": wrapping.wrappedDEKAad,
   ]
 }

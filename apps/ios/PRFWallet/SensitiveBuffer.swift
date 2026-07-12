@@ -1,5 +1,12 @@
 import Foundation
 
+enum DekRotationSensitiveMaterial: Equatable, Sendable {
+  case walletDEK
+  case blobNonce
+  case credentialPRFOutput(credentialID: String)
+  case credentialWrappingNonce(credentialID: String)
+}
+
 public final class SensitiveBuffer: @unchecked Sendable {
   // Sendable invariant: every mutable field in this reference type is accessed under lock.
   private let lock = NSLock()
@@ -36,5 +43,13 @@ public final class SensitiveBuffer: @unchecked Sendable {
       bytes[index] = 0
     }
     zeroized = true
+  }
+
+  func withUnsafeBytes<Result>(_ body: (UnsafeRawBufferPointer) throws -> Result) rethrows
+    -> Result
+  {
+    lock.lock()
+    defer { lock.unlock() }
+    return try bytes.withUnsafeBytes(body)
   }
 }

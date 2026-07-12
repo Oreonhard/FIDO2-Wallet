@@ -5,6 +5,92 @@ import XCTest
 
 @available(macOS 11.0, iOS 14.0, *)
 final class DekRotationServiceTests: XCTestCase {
+  func testRotationSuccessZeroizesOwnedDekNonceAndPrfBeforeReturning() throws {
+    let recorder = DekRotationSensitiveBufferRecorder()
+    let service = DekRotationService(
+      randomSource: SequenceWalletRandomSource(values: [
+        DekRotationTestSupport.newDEK,
+        Data(repeating: 0x45, count: 12),
+        Data(repeating: 0x46, count: 12),
+      ]),
+      sensitiveBufferFactory: recorder.makeBuffer
+    )
+
+    _ = try service.rotate(
+      DekRotationTestSupport.request(credentials: [DekRotationTestSupport.activeCredential()])
+    )
+
+    let snapshots = recorder.snapshots()
+    XCTAssertEqual(
+      snapshots,
+      [
+        .init(material: .walletDEK, length: 32, zeroized: true),
+        .init(material: .blobNonce, length: 12, zeroized: true),
+        .init(material: .credentialPRFOutput(credentialID: "cred_active"), length: 32, zeroized: true),
+        .init(material: .credentialWrappingNonce(credentialID: "cred_active"), length: 12, zeroized: true),
+      ]
+    )
+    printZeroizeObservable(scenario: "success", labels: ["dek", "blobNonce", "prf", "wrapNonce"], snapshots: snapshots)
+  }
+
+  func testRotationAuthenticationFailureZeroizesOwnedDekNonceAndPrfBeforeThrowing() throws {
+    let recorder = DekRotationSensitiveBufferRecorder()
+    let service = DekRotationService(
+      randomSource: SequenceWalletRandomSource(values: [
+        DekRotationTestSupport.newDEK,
+        Data(repeating: 0x55, count: 12),
+      ]),
+      sensitiveBufferFactory: recorder.makeBuffer
+    )
+
+    XCTAssertThrowsError(
+      try service.rotate(
+        DekRotationTestSupport.request(credentials: [
+          DekRotationTestSupport.activeCredential(prfOutput: Data(repeating: 0x31, count: 31))
+        ])
+      )
+    )
+    let snapshots = recorder.snapshots()
+    XCTAssertEqual(
+      snapshots,
+      [
+        .init(material: .walletDEK, length: 32, zeroized: true),
+        .init(material: .blobNonce, length: 12, zeroized: true),
+        .init(material: .credentialPRFOutput(credentialID: "cred_active"), length: 31, zeroized: true),
+      ]
+    )
+    printZeroizeObservable(scenario: "authentication_failure", labels: ["dek", "blobNonce", "prf"], snapshots: snapshots)
+  }
+
+  func testRotationEncryptionFailureZeroizesOwnedDekNonceAndPrfBeforeThrowing() throws {
+    let recorder = DekRotationSensitiveBufferRecorder()
+    let service = DekRotationService(
+      randomSource: SequenceWalletRandomSource(values: [
+        DekRotationTestSupport.newDEK,
+        Data(repeating: 0x65, count: 12),
+        Data(repeating: 0x66, count: 11),
+      ], strictByteCounts: false),
+      sensitiveBufferFactory: recorder.makeBuffer
+    )
+
+    XCTAssertThrowsError(
+      try service.rotate(
+        DekRotationTestSupport.request(credentials: [DekRotationTestSupport.activeCredential()])
+      )
+    )
+    let snapshots = recorder.snapshots()
+    XCTAssertEqual(
+      snapshots,
+      [
+        .init(material: .walletDEK, length: 32, zeroized: true),
+        .init(material: .blobNonce, length: 12, zeroized: true),
+        .init(material: .credentialPRFOutput(credentialID: "cred_active"), length: 32, zeroized: true),
+        .init(material: .credentialWrappingNonce(credentialID: "cred_active"), length: 11, zeroized: true),
+      ]
+    )
+    printZeroizeObservable(scenario: "encryption_failure", labels: ["dek", "blobNonce", "prf", "wrapNonce"], snapshots: snapshots)
+  }
+
   func testRotationUsesDeterministicEntropyForFreshDekBlobAndActiveWrappings() throws {
     let service = DekRotationService(
       randomSource: SequenceWalletRandomSource(values: [
@@ -148,11 +234,20 @@ final class DekRotationServiceTests: XCTestCase {
     rotated: WalletRotationCompleteRequest,
     oldWrappingFailed: Bool
   ) throws {
-    let oldHash = WalletBase64URL.encode(WalletCrypto.sha256(DekRotationTestSupport.oldDEK))
-    let newHash = WalletBase64URL.encode(WalletCrypto.sha256(DekRotationTestSupport.newDEK))
     let encryptedBlobBytes = try WalletBase64URL.decode(rotated.encryptedWalletBlob).count
     print(
-      "TODO15_ROTATION_OBSERVABLE iOS oldDekHash=\(oldHash) newDekHash=\(newHash) encryptedBlobBytes=\(encryptedBlobBytes) oldWrappingLatestDecryptFailed=\(oldWrappingFailed)"
+      "TODO15_ROTATION_OBSERVABLE iOS encryptedBlobBytes=\(encryptedBlobBytes) oldWrappingLatestDecryptFailed=\(oldWrappingFailed)"
     )
+  }
+
+  private func printZeroizeObservable(
+    scenario: String,
+    labels: [String],
+    snapshots: [DekRotationSensitiveBufferRecorder.Snapshot]
+  ) {
+    let fields = zip(labels, snapshots).map { name, snapshot in
+      return "\(name)Length=\(snapshot.length) \(name)Zeroized=\(snapshot.zeroized)"
+    }
+    print("ROTATION_ZEROIZE_OBSERVABLE iOS scenario=\(scenario) \(fields.joined(separator: " "))")
   }
 }

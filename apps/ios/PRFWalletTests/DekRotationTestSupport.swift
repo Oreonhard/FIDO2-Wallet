@@ -5,22 +5,53 @@ import XCTest
 
 final class SequenceWalletRandomSource: WalletRandomSource, @unchecked Sendable {
   private let values: [Data]
+  private let strictByteCounts: Bool
   private let lock = NSLock()
   private var index = 0
 
-  init(values: [Data]) {
+  init(values: [Data], strictByteCounts: Bool = true) {
     self.values = values
+    self.strictByteCounts = strictByteCounts
   }
 
   func randomData(byteCount: Int) throws -> Data {
     lock.lock()
     defer { lock.unlock() }
-    guard index < values.count, values[index].count == byteCount else {
+    guard index < values.count, !strictByteCounts || values[index].count == byteCount else {
       throw WalletCreateUnlockError.invalidRandomLength
     }
     let value = values[index]
     index += 1
     return value
+  }
+}
+
+@available(macOS 11.0, iOS 14.0, *)
+final class DekRotationSensitiveBufferRecorder: @unchecked Sendable {
+  struct Snapshot: Equatable {
+    let material: DekRotationSensitiveMaterial
+    let length: Int
+    let zeroized: Bool
+  }
+
+  private let lock = NSLock()
+  private var records: [(DekRotationSensitiveMaterial, SensitiveBuffer)] = []
+
+  func makeBuffer(_ data: Data, material: DekRotationSensitiveMaterial) -> SensitiveBuffer {
+    let buffer = SensitiveBuffer(data)
+    lock.lock()
+    records.append((material, buffer))
+    lock.unlock()
+    return buffer
+  }
+
+  func snapshots() -> [Snapshot] {
+    lock.lock()
+    let currentRecords = records
+    lock.unlock()
+    return currentRecords.map { material, buffer in
+      Snapshot(material: material, length: buffer.length, zeroized: buffer.isZeroized)
+    }
   }
 }
 
@@ -51,6 +82,13 @@ enum DekRotationTestSupport {
   }
 
   static func activeCredential(_ id: String = "cred_active") -> CredentialRotationInput {
+    activeCredential(id, prfOutput: prfOutput)
+  }
+
+  static func activeCredential(
+    _ id: String = "cred_active",
+    prfOutput: Data
+  ) -> CredentialRotationInput {
     CredentialRotationInput.active(
       credentialID: id,
       prfInput: prfInput,
