@@ -25,7 +25,7 @@ case "$1" in
           *"encrypted_blob is not null"*) if [ "$QA_MOCK_DB_STATE" = "happy" ]; then printf '1\\n'; else printf '0\\n'; fi ;;
           *"encrypted_blob is null"*) if [ "$QA_MOCK_DB_STATE" = "happy" ]; then printf '0\\n'; else printf '1\\n'; fi ;;
           *"case when encrypted_blob"*) if [ "$QA_MOCK_DB_STATE" = "happy" ]; then printf 'stored\\n'; else printf 'missing\\n'; fi ;;
-          *) if [ "$QA_MOCK_DB_STATE" = "happy" ]; then printf 'active:2\\n'; else printf 'initializing:1\\n'; fi ;;
+          *) if [ "$QA_MOCK_DB_STATE" = "happy" ]; then printf 'active:1\\n'; else printf 'initializing:1\\n'; fi ;;
         esac
         ;;
       *"from wallet_key_wrappings"*)

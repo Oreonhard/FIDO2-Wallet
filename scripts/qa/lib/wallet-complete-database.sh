@@ -14,12 +14,12 @@ assert_wallet_active() {
   local quoted row
   quoted="$(sql_literal "$wallet_id")"
   row="$(psql_scalar "select status || ':' || wallet_version from wallets where id=${quoted};" 2>/dev/null || true)"
-  if [ "$row" = "active:2" ]; then
+  if [ "$row" = "active:1" ]; then
     ASSERTIONS=$((ASSERTIONS + 1))
-    evidence_line "ASSERT_OK db_wallet_active_version2 wallet_id=$wallet_id"
+    evidence_line "ASSERT_OK db_wallet_active_version1 wallet_id=$wallet_id"
     return 0
   fi
-  evidence_line "ASSERT_FAIL db_wallet_active_version2 actual=${row:-missing}"
+  evidence_line "ASSERT_FAIL db_wallet_active_version1 actual=${row:-missing}"
   FAILED=1
   return 1
 }
@@ -74,7 +74,7 @@ assert_key_wrapping_material_stored() {
   local wallet_id="$1"
   local quoted stored
   quoted="$(sql_literal "$wallet_id")"
-  stored="$(psql_scalar "select count(*) from wallet_key_wrappings where wallet_id=${quoted} and wallet_version=2 and active=true and prf_input is not null and prf_input_hash is not null and kdf_info_hash is not null and wrapped_dek is not null and wrapped_dek_nonce is not null and wrapped_dek_aad_hash is not null;" 2>/dev/null || true)"
+  stored="$(psql_scalar "select count(*) from wallet_key_wrappings where wallet_id=${quoted} and wallet_version=1 and active=true and prf_input is not null and prf_input_hash is not null and kdf_info_hash is not null and wrapped_dek is not null and wrapped_dek_nonce is not null and wrapped_dek_aad_hash is not null;" 2>/dev/null || true)"
   if [ "$stored" = "1" ]; then
     ASSERTIONS=$((ASSERTIONS + 1))
     evidence_line "ASSERT_OK db_key_wrapping_material_stored wallet_id=$wallet_id"

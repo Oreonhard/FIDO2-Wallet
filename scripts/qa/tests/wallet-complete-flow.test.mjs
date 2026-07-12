@@ -106,7 +106,7 @@ test("Given exact plan happy command When mock endpoints exist Then full HTTP fl
     assert.match(text, /http_prf_self_test_options_status=200/u)
     assert.match(text, /http_prf_self_test_verify_status=200/u)
     assert.match(text, /http_wallet_complete_status=200/u)
-    assert.match(text, /ASSERT_OK db_wallet_active_version2/u)
+    assert.match(text, /ASSERT_OK db_wallet_active_version1/u)
     assert.match(text, /ASSERT_OK db_encrypted_wallet_blob_stored/u)
     assert.match(text, /ASSERT_OK db_active_key_wrapping_count=1/u)
     assert.match(text, /ASSERT_OK db_key_wrapping_material_stored/u)
