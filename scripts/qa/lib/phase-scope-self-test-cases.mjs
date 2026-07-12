@@ -156,6 +156,21 @@ export function badCases(planReference, good) {
       }),
       /changed_files must be an array/u,
     ],
+    [
+      "remediation-completed-missing-files",
+      JSON.stringify({ event: "remediation-completed", plan: planReference, task: "1/remediate" }),
+      /requires non-empty changed_files/u,
+    ],
+    [
+      "remediation-completed-empty-files",
+      JSON.stringify({
+        event: "remediation-completed",
+        plan: planReference,
+        task: "1/remediate",
+        changed_files: [],
+      }),
+      /requires non-empty changed_files/u,
+    ],
     ...rejectedCompletionEvents(planReference),
     ...rejectedEvents(planReference),
     ...rejectedTasks(planReference),
@@ -166,10 +181,10 @@ function rejectedCompletionEvents(planReference) {
   return [
     ["task-not-completed", "task-not-completed"],
     ["task-disapproved", "task-disapproved"],
-    ["completed", "completed"],
+    ["completed", "completed", /unsupported completion event/u],
     ["approved", "approved"],
-    ["task-completed-extra", "task-completed-extra"],
-  ].map(([name, event]) => [
+    ["task-completed-extra", "task-completed-extra", /unsupported completion event/u],
+  ].map(([name, event, expected = /required predecessor completion is missing/u]) => [
     name,
     [
       JSON.stringify({ event, plan: planReference, task: "1" }),
@@ -180,7 +195,7 @@ function rejectedCompletionEvents(planReference) {
         changed_files: [],
       }),
     ].join("\n"),
-    /required predecessor completion is missing/u,
+    expected,
   ])
 }
 

@@ -9,7 +9,7 @@ import { promisify } from "node:util"
 const execFileAsync = promisify(execFile)
 const CLI = resolve("scripts/qa/assert-phase-scope.mjs")
 
-async function runFixture(changedFiles, { declaresLockfile = true } = {}) {
+async function runFixture(changedFiles, { declaresLockfile = true, planLine } = {}) {
   const root = await mkdtemp(join(tmpdir(), "phase-scope-lockfile-"))
   const plan = join(root, "lockfile-phase-01-plan.md")
   const ledger = join(root, "ledger.jsonl")
@@ -17,7 +17,10 @@ async function runFixture(changedFiles, { declaresLockfile = true } = {}) {
   try {
     await writeFile(
       plan,
-      declaresLockfile ? "- [ ] 1. Bootstrap `pnpm-lock.yaml`\n" : "- [ ] 1. Bootstrap workspace\n",
+      planLine ??
+        (declaresLockfile
+          ? "- [ ] 1. Bootstrap `pnpm-lock.yaml`\n"
+          : "- [ ] 1. Bootstrap workspace\n"),
     )
     await writeFile(
       ledger,
@@ -60,6 +63,15 @@ test("Given a declared pnpm lockfile When completion is validated Then the CLI a
 
 test("Given no changed files When the same completion is validated Then the CLI approves", async () => {
   const result = await runFixture([])
+
+  assert.equal(result.exitCode, 0, result.output)
+  assert.match(result.output, /APPROVED phase scope/u)
+})
+
+test("Given a declared directory root with a trailing slash When completion is validated Then the CLI approves", async () => {
+  const result = await runFixture(["packages/protocol/"], {
+    planLine: "- [ ] 1. Bootstrap `packages/protocol`\n",
+  })
 
   assert.equal(result.exitCode, 0, result.output)
   assert.match(result.output, /APPROVED phase scope/u)

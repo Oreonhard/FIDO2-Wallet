@@ -141,7 +141,7 @@ export async function runSelfTest(injectDeniedId) {
     }
     assertDuplicateArgs(plan, ledger)
     assertMalformedRequirements()
-    process.stdout.write("APPROVED phase scope self-test (62 cases)\n")
+    process.stdout.write("APPROVED phase scope self-test (64 cases)\n")
   } finally {
     await rm(root, { recursive: true, force: true })
   }

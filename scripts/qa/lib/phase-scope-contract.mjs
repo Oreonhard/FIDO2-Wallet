@@ -2,7 +2,7 @@ import { readFile, realpath } from "node:fs/promises"
 import { basename, isAbsolute, resolve } from "node:path"
 import process from "node:process"
 import { CliError } from "./phase-scope-errors.mjs"
-import { assertChangedFile } from "./phase-scope-paths.mjs"
+import { parseTaskSegments, validateChangedFiles } from "./phase-scope-paths.mjs"
 
 export { CliError } from "./phase-scope-errors.mjs"
 
@@ -15,10 +15,9 @@ const SINGLETON_FLAGS = new Set([
 ])
 const VALUE_FLAGS = new Set([...SINGLETON_FLAGS, "--require-before"])
 const BOOL_FLAGS = new Set(["--self-test", "--help"])
-const COMPLETION_EVENTS = new Set(["task-completed"])
+const NON_PRODUCT_COMPLETION_EVENTS = new Set(["global-review-completed", "review-completed"])
 const EVENT_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
 const BASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9-]*$/u
-const SUFFIX_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u
 const SIMPLE_PATH_RE = /^(?:\.?[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/u
 
 function requireValue(args, index, flag) {
@@ -149,27 +148,19 @@ function parseLedger(ledgerText) {
   return records
 }
 
-function parseTaskId(task, line) {
-  if (task === undefined) throw new CliError(`missing task at ledger line ${line}`)
-  if (
-    typeof task !== "string" ||
-    task.length === 0 ||
-    /\s/u.test(task) ||
-    task.includes("\0") ||
-    task.includes("\\")
-  ) {
-    throw new CliError(`invalid task at ledger line ${line}`)
-  }
-  const [id, ...suffixes] = task.split("/")
-  const badSuffix = suffixes.some((part) => part === "." || part === ".." || !SUFFIX_RE.test(part))
-  if (!BASE_ID_RE.test(id) || badSuffix) throw new CliError(`invalid task at ledger line ${line}`)
-  return id
-}
-
 function assertEvent(event, line) {
   if (event === undefined) throw new CliError(`missing event at ledger line ${line}`)
   if (typeof event !== "string" || !EVENT_RE.test(event))
     throw new CliError(`invalid event at ledger line ${line}`)
+}
+
+function classifyEvent(event, line) {
+  if (event === "task-completed" || event === "remediation-completed") return event
+  if (NON_PRODUCT_COMPLETION_EVENTS.has(event)) return "non-product"
+  if (event.includes("completed") && event !== "task-not-completed") {
+    throw new CliError(`unsupported completion event at ledger line ${line}: ${event}`)
+  }
+  return "auxiliary"
 }
 
 function resolveRecordPlan(record, workspaceRoot) {
@@ -209,25 +200,20 @@ async function validateRecords(records, contract, options, workspaceRoot) {
   }
   const completionIndex = new Map()
   selectedRecords.forEach((record, index) => {
-    const id = parseTaskId(record.task, record.__line)
+    const taskSegments = parseTaskSegments(record.task, record.__line)
+    const id = taskSegments[0]
     assertEvent(record.event, record.__line)
-    if (denied.has(id) || denied.has(record.task))
+    const eventKind = classifyEvent(record.event, record.__line)
+    if (denied.has(record.task) || taskSegments.some((segment) => denied.has(segment)))
       throw new CliError(`denied task id in ledger line ${record.__line}: ${record.task}`)
-    if (id !== contract.phaseId && !contract.planIds.has(id))
+    if (
+      (eventKind === "task-completed" || /^phase-\d+$/u.test(id)) &&
+      id !== contract.phaseId &&
+      !contract.planIds.has(id)
+    )
       throw new CliError(`out-of-plan task id in ledger line ${record.__line}: ${record.task}`)
-    if (record.changed_files === undefined) {
-      if (COMPLETION_EVENTS.has(record.event))
-        throw new CliError(
-          `task-completed requires changed_files array at ledger line ${record.__line}`,
-        )
-    } else {
-      if (!Array.isArray(record.changed_files))
-        throw new CliError(`changed_files must be an array at ledger line ${record.__line}`)
-      for (const path of record.changed_files)
-        assertChangedFile(path, contract.roots, contract.forbiddenRoots, record.__line)
-    }
-    if (COMPLETION_EVENTS.has(record.event) && !completionIndex.has(id))
-      completionIndex.set(id, index)
+    validateChangedFiles(record, eventKind, contract.roots, contract.forbiddenRoots)
+    if (eventKind === "task-completed" && !completionIndex.has(id)) completionIndex.set(id, index)
   })
   for (const requirement of options.requirements) {
     const afterIndex = completionIndex.get(requirement.after)
