@@ -11,6 +11,7 @@ import {
 } from "./contract-fixtures.ts"
 
 const recentAssertion = {
+  challengeId: "challenge_123",
   credentialId: "cred_123",
   assertionResponse: ASSERTION_WITH_EXTENSIONS,
 } as const

@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { KeyWrappingSchema } from "./crypto-schemas.ts"
 import {
+  ChallengeIdSchema,
   CredentialIdSchema,
   PairingIdSchema,
   WalletIdSchema,
@@ -19,6 +20,7 @@ import {
 import { AssertionResponseSchema } from "./webauthn-schemas.ts"
 
 const RecentAssertionProofSchema = strictObject({
+  challengeId: ChallengeIdSchema,
   credentialId: CredentialIdSchema,
   assertionResponse: AssertionResponseSchema,
 })
@@ -34,6 +36,15 @@ const PairingPreRegistrationTranscriptShape = {
   d2DeviceName: DeviceNameSchema,
 } satisfies z.ZodRawShape
 
+export const PairingQrPayloadSchema = strictObject({
+  protocol: z.literal("wallet-pairing-qr:v1"),
+  sessionId: PairingIdSchema,
+  walletId: WalletIdSchema,
+  walletVersion: z.number().int().positive(),
+  d1EphemeralPublicKey: X25519PublicKeySchema,
+  d1DeviceName: DeviceNameSchema,
+  expiresAt: IsoDateTimeSchema,
+})
 export const PairingPreRegistrationTranscriptSchema = strictObject(
   PairingPreRegistrationTranscriptShape,
 )

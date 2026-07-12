@@ -1,0 +1,30 @@
+export type PairingErrorCode =
+  | "wallet_not_found"
+  | "credential_map_mismatch"
+  | "pairing_session_not_found"
+  | "pairing_session_expired"
+  | "pairing_state_conflict"
+  | "pairing_sas_mismatch"
+  | "pairing_transcript_mismatch"
+  | "pairing_credential_mismatch"
+
+const ERROR_MESSAGES: Record<PairingErrorCode, string> = {
+  wallet_not_found: "Wallet was not found",
+  credential_map_mismatch: "Credential does not belong to the authenticated wallet owner",
+  pairing_session_not_found: "Pairing session was not found",
+  pairing_session_expired: "Pairing session expired",
+  pairing_state_conflict: "Pairing state transition is invalid",
+  pairing_sas_mismatch: "Pairing SAS confirmation failed",
+  pairing_transcript_mismatch: "Pairing transcript is stale",
+  pairing_credential_mismatch: "Pairing credential binding failed",
+}
+
+export class PairingError extends Error {
+  readonly name = "PairingError"
+  readonly code: PairingErrorCode
+
+  constructor(code: PairingErrorCode) {
+    super(ERROR_MESSAGES[code])
+    this.code = code
+  }
+}

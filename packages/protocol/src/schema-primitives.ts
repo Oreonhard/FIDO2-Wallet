@@ -70,6 +70,10 @@ function hasControlCharacter(value: string): boolean {
   return false
 }
 
+function hasJsonUnsafeCharacter(value: string): boolean {
+  return hasControlCharacter(value) || value.includes('"') || value.includes("\\")
+}
+
 export const BoundedTokenSchema = z
   .string()
   .max(PROTOCOL_STRING_LIMITS.opaqueToken)
@@ -85,7 +89,15 @@ export const BoundedTokenSchema = z
 export const DeviceNameSchema = z
   .string()
   .max(PROTOCOL_STRING_LIMITS.deviceName)
-  .pipe(z.string().trim().min(1))
+  .pipe(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .refine((value) => !hasJsonUnsafeCharacter(value), {
+        message: "control, quote, and backslash characters are not allowed",
+      }),
+  )
 
 export const KdfInfoSchema = z
   .string()

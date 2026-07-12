@@ -5,17 +5,15 @@ const RP_ID = "wallet.example.test"
 const ORIGIN = "https://wallet.example.test"
 
 function clientData(challenge) {
-  return Buffer.from(JSON.stringify({ type: "webauthn.get", challenge, origin: ORIGIN, crossOrigin: false }))
+  return Buffer.from(
+    JSON.stringify({ type: "webauthn.get", challenge, origin: ORIGIN, crossOrigin: false }),
+  )
 }
 
 function authenticatorData(signCount) {
   const counter = Buffer.alloc(4)
   counter.writeUInt32BE(signCount)
-  return Buffer.concat([
-    createHash("sha256").update(RP_ID).digest(),
-    Buffer.from([0x05]),
-    counter,
-  ])
+  return Buffer.concat([createHash("sha256").update(RP_ID).digest(), Buffer.from([0x05]), counter])
 }
 
 function assertion(statePath, challenge, credentialId, outputPath, signCountText) {
@@ -26,20 +24,23 @@ function assertion(statePath, challenge, credentialId, outputPath, signCountText
   const data = clientData(challenge)
   const authData = authenticatorData(signCount)
   const signedData = Buffer.concat([authData, createHash("sha256").update(data).digest()])
-  writeFileSync(outputPath, `${JSON.stringify({
-    credentialId,
-    assertionResponse: {
-      id: state.credentialId,
-      rawId: state.credentialId,
-      response: {
-        clientDataJSON: data.toString("base64url"),
-        authenticatorData: authData.toString("base64url"),
-        signature: sign("sha256", signedData, privateKey).toString("base64url"),
+  writeFileSync(
+    outputPath,
+    `${JSON.stringify({
+      credentialId,
+      assertionResponse: {
+        id: state.credentialId,
+        rawId: state.credentialId,
+        response: {
+          clientDataJSON: data.toString("base64url"),
+          authenticatorData: authData.toString("base64url"),
+          signature: sign("sha256", signedData, privateKey).toString("base64url"),
+        },
+        clientExtensionResults: {},
+        type: "public-key",
       },
-      clientExtensionResults: {},
-      type: "public-key",
-    },
-  })}\n`)
+    })}\n`,
+  )
 }
 
 const [command, ...args] = process.argv.slice(2)

@@ -120,6 +120,8 @@ export type DevicePairingSessionTable = {
   readonly wallet_id: string
   readonly old_device_credential_id: string
   readonly new_device_credential_id: string | null
+  readonly old_device_name: string
+  readonly new_device_name: string | null
   readonly old_device_ephemeral_public_key: string
   readonly new_device_ephemeral_public_key: string | null
   readonly transcript_hash: string | null
@@ -127,6 +129,7 @@ export type DevicePairingSessionTable = {
   readonly encrypted_dek_for_new_device: string | null
   readonly encrypted_dek_nonce: string | null
   readonly encrypted_dek_aad_hash: string | null
+  readonly encrypted_dek_hash: string | null
   readonly status:
     | "created"
     | "joined"

@@ -3,8 +3,8 @@ import { execFile } from "node:child_process"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { promisify } from "node:util"
 import { test } from "node:test"
+import { promisify } from "node:util"
 
 const execFileAsync = promisify(execFile)
 const LIVE_SCRIPT = "scripts/qa/live-wallet-api.sh"

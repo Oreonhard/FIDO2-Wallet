@@ -4,6 +4,7 @@ import { InMemoryAuthSessionProvider } from "./auth/auth-session-provider.ts"
 import { PostgresAuthSessionProvider } from "./auth/postgres-auth-session-provider.ts"
 import { loadServerConfig, type ServerConfig } from "./config.ts"
 import { createDatabase } from "./db/database.ts"
+import { createPostgresPairingService } from "./pairing/postgres.ts"
 import { AuthSessionsRepository } from "./repositories/auth-sessions-repository.ts"
 import { createServer } from "./server.ts"
 import { createServerLifecycle } from "./server-lifecycle.ts"
@@ -52,6 +53,12 @@ function createConfiguredServer(config: ServerConfig): FastifyInstance {
             database,
             clock: systemClock,
             rpConfig,
+          }),
+        },
+        pairing: {
+          service: createPostgresPairingService({
+            database,
+            clock: systemClock,
           }),
         },
         clock: systemClock,

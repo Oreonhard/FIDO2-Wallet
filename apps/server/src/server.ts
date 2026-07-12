@@ -5,6 +5,9 @@ import {
   requireAuthSession,
 } from "./auth/auth-session-middleware.ts"
 import type { AuthSessionProvider, DevAuthSessionIssuer } from "./auth/auth-session-provider.ts"
+import { createInMemoryPairingService } from "./pairing/in-memory.ts"
+import { registerPairingRoutes } from "./pairing/routes.ts"
+import type { PairingService } from "./pairing/service.ts"
 import { InMemoryWebAuthnChallengesRepository } from "./repositories/webauthn-challenges-repository.ts"
 import { registerDevSessionsRoute } from "./routes/dev-sessions.ts"
 import { registerRecoveryRoutes } from "./routes/recovery.ts"
@@ -49,6 +52,10 @@ export type RecoveryRouteComposition = {
   readonly service: RecoveryWrappingService
 }
 
+export type PairingRouteComposition = {
+  readonly service: PairingService
+}
+
 const NOT_FOUND_RESPONSE = {
   error: { code: "not_found", message: "Resource was not found" },
 } as const
@@ -62,6 +69,7 @@ export function createServer(options: {
   readonly walletCompletion?: WalletCompletionRouteComposition
   readonly walletUnlock?: WalletUnlockRouteComposition
   readonly recovery?: RecoveryRouteComposition
+  readonly pairing?: PairingRouteComposition
   readonly onClose?: () => Promise<void>
 }): FastifyInstance {
   const app = Fastify({ logger: false })
@@ -112,6 +120,11 @@ export function createServer(options: {
     clock: options.clock,
     service: options.recovery?.service ?? defaultWallet.recovery,
   })
+  registerPairingRoutes(app, {
+    sessionProvider: options.sessionProvider,
+    clock: options.clock,
+    service: options.pairing?.service ?? defaultWallet.pairing,
+  })
   return app
 }
 
@@ -120,6 +133,7 @@ function createDefaultWalletServices(clock: Clock): {
   readonly completion: WalletCompletionService
   readonly unlock: WalletUnlockService
   readonly recovery: RecoveryWrappingService
+  readonly pairing: PairingService
 } {
   const challengeRepository = new InMemoryWebAuthnChallengesRepository()
   const challenges = new ChallengeService({
@@ -171,6 +185,13 @@ function createDefaultWalletServices(clock: Clock): {
       store: new InMemoryRecoveryStore({ wallets, credentials, keyWrappings }),
       challenges,
       registrationVerifier,
+      rpConfig,
+    }),
+    pairing: createInMemoryPairingService({
+      wallets,
+      credentials,
+      challengeRepository,
+      clock,
       rpConfig,
     }),
   }

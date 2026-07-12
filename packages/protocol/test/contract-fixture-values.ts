@@ -112,6 +112,7 @@ export const WALLET_CIPHERTEXT_FIXTURE = {
 } as const
 
 export const RECENT_ASSERTION_FIXTURE = {
+  challengeId: "challenge_123",
   credentialId: "cred_123",
   assertionResponse: ASSERTION_WITH_EXTENSIONS,
 } as const

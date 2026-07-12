@@ -114,6 +114,7 @@ describe("recovery and pairing wallet ownership", () => {
       userId: BOB,
       walletId: WALLET,
       oldDeviceCredentialId: CREDENTIAL,
+      oldDeviceName: "Alice iPhone",
       oldDeviceEphemeralPublicKey: HASH_32,
       expiresAt: new Date(300_000),
       createdAt: new Date(0),

@@ -25,6 +25,8 @@ export type StoredDevicePairingSession = {
   readonly walletId: WalletId
   readonly oldDeviceCredentialId: CredentialId
   readonly newDeviceCredentialId: CredentialId | null
+  readonly oldDeviceName: string
+  readonly newDeviceName: string | null
   readonly oldDeviceEphemeralPublicKey: string
   readonly newDeviceEphemeralPublicKey: string | null
   readonly transcriptHash: string | null
@@ -32,6 +34,7 @@ export type StoredDevicePairingSession = {
   readonly encryptedDekForNewDevice: string | null
   readonly encryptedDekNonce: string | null
   readonly encryptedDekAadHash: string | null
+  readonly encryptedDekHash: string | null
   readonly status: PairingStatus
   readonly expiresAt: Date
 }
@@ -48,6 +51,7 @@ export class DevicePairingSessionsRepository {
     readonly userId: UserId
     readonly walletId: WalletId
     readonly oldDeviceCredentialId: CredentialId
+    readonly oldDeviceName: string
     readonly oldDeviceEphemeralPublicKey: string
     readonly expiresAt: Date
     readonly createdAt: Date
@@ -72,6 +76,8 @@ export class DevicePairingSessionsRepository {
         wallet_id: input.walletId,
         old_device_credential_id: input.oldDeviceCredentialId,
         new_device_credential_id: null,
+        old_device_name: input.oldDeviceName,
+        new_device_name: null,
         old_device_ephemeral_public_key: input.oldDeviceEphemeralPublicKey,
         new_device_ephemeral_public_key: null,
         transcript_hash: null,
@@ -79,6 +85,7 @@ export class DevicePairingSessionsRepository {
         encrypted_dek_for_new_device: null,
         encrypted_dek_nonce: null,
         encrypted_dek_aad_hash: null,
+        encrypted_dek_hash: null,
         status: "created",
         expires_at: input.expiresAt,
         approved_at: null,
@@ -111,6 +118,8 @@ export class DevicePairingSessionsRepository {
         row.new_device_credential_id === null
           ? null
           : CredentialIdSchema.parse(row.new_device_credential_id),
+      oldDeviceName: row.old_device_name,
+      newDeviceName: row.new_device_name,
       oldDeviceEphemeralPublicKey: row.old_device_ephemeral_public_key,
       newDeviceEphemeralPublicKey: row.new_device_ephemeral_public_key,
       transcriptHash: row.transcript_hash,
@@ -118,6 +127,7 @@ export class DevicePairingSessionsRepository {
       encryptedDekForNewDevice: row.encrypted_dek_for_new_device,
       encryptedDekNonce: row.encrypted_dek_nonce,
       encryptedDekAadHash: row.encrypted_dek_aad_hash,
+      encryptedDekHash: row.encrypted_dek_hash,
       status: row.status,
       expiresAt: row.expires_at,
     }

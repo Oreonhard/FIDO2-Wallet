@@ -7,6 +7,7 @@ import {
   PairingDekTransferRequestSchema,
   PairingJoinResponseSchema,
   PairingPreRegistrationTranscriptSchema,
+  PairingQrPayloadSchema,
   PairingTransferTranscriptSchema,
   X25519PublicKeySchema,
 } from "../src/index.ts"
@@ -58,6 +59,12 @@ describe("two-stage pairing transcripts", () => {
     ).toBe(false)
     const { d1DeviceName: _omitted, ...withoutDevice } = preRegistrationTranscript
     expect(PairingPreRegistrationTranscriptSchema.safeParse(withoutDevice).success).toBe(false)
+    expect(
+      PairingPreRegistrationTranscriptSchema.safeParse({
+        ...preRegistrationTranscript,
+        d1DeviceName: "Primary\nDevice",
+      }).success,
+    ).toBe(false)
   })
 
   it("Given join metadata When the response parses Then reconstructable pre-registration transcript and hash are required", () => {
@@ -151,5 +158,35 @@ describe("two-stage pairing transcripts", () => {
         }),
       ),
     ).not.toBe(transferHash)
+  })
+
+  it("Given the Todo14 cross-platform vector When canonicalized Then QR and transcript hashes match the native fixtures", () => {
+    const qrPayload = PairingQrPayloadSchema.parse({
+      protocol: "wallet-pairing-qr:v1",
+      sessionId: "pair_vector_14",
+      walletId: "wallet_vector_14",
+      walletVersion: 4,
+      d1EphemeralPublicKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      d1DeviceName: "Desk Phone",
+      expiresAt: "2026-07-10T00:05:00.000Z",
+    })
+    const vectorPreRegistration = PairingPreRegistrationTranscriptSchema.parse({
+      protocol: "wallet-pairing:v1",
+      sessionId: "pair_vector_14",
+      walletId: "wallet_vector_14",
+      walletVersion: 4,
+      d1EphemeralPublicKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      d2EphemeralPublicKey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+      d1DeviceName: "Desk Phone",
+      d2DeviceName: "Tablet",
+    })
+    const vectorTransfer = PairingTransferTranscriptSchema.parse({
+      ...vectorPreRegistration,
+      newCredentialId: "cred_vector_14",
+    })
+
+    expect(hashCanonical(qrPayload)).toBe("1lPcwrYvMPgsY80jB5GIxoBGaejByK3UsCn3JJNmAXg")
+    expect(hashCanonical(vectorPreRegistration)).toBe("Ar_u_G2-BnKGkCLkod3kmchubKKN4WXJZ5U3u_j2YR8")
+    expect(hashCanonical(vectorTransfer)).toBe("kiZgEQnt8I7b54K-kMHUKExCCUL-OXRNZ-_8rGtAd-g")
   })
 })
