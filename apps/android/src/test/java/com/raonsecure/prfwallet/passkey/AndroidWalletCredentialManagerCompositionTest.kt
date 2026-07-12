@@ -8,10 +8,65 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 private const val CREATE_CHALLENGE = "Y3JlYXRlLWNoYWxsZW5nZQ"
+private const val SELF_TEST_CHALLENGE = "c2VsZi10ZXN0LWNoYWxsZW5nZQ"
 private const val UNLOCK_CHALLENGE = "dW5sb2NrLWNoYWxsZW5nZQ"
 private const val USER_VERIFICATION_REQUIRED = "required"
+private const val SELF_TEST_TIMEOUT_MILLISECONDS = 12_000L
+private const val EXPECTED_SELF_TEST_HASH = "wUIyXHkcOgn27zANEiNe1Tucg19wzV9VgT8jhHAU99o"
 
 class AndroidWalletCredentialManagerCompositionTest {
+  @Test
+  fun concreteCredentialManagerGatewayReceivesServerAssertionContextForSelfTest() = runTest {
+    val fixture = WalletCryptoFixture.load()
+    val authenticationJson = authenticationJson(fixture)
+    val gateway = RecordingCredentialManagerGateway(authenticationJson)
+    val wallet =
+      AndroidWalletLocalCrypto(
+        prfProvider = CredentialManagerPasskeyPrfProvider(gateway),
+        versionStore = InMemorySecureWalletVersionStore(),
+      )
+
+    val result =
+      wallet.runPrfSelfTest(
+        PrfSelfTestRequest(
+          assertionContext =
+            PrfSelfTestAssertionContext(
+              rpId = fixture.rpId,
+              challengeBase64Url = SELF_TEST_CHALLENGE,
+              userVerification = USER_VERIFICATION_REQUIRED,
+              credentialId = fixture.credentialId,
+              prfInputBase64Url = fixture.expectedPrfInput,
+              credentialTransports = listOf("internal"),
+              timeoutMilliseconds = SELF_TEST_TIMEOUT_MILLISECONDS,
+            ),
+          assertionCredentialJson = authenticationJson,
+        ),
+      )
+
+    assertEquals(fixture.credentialId, result.credentialId)
+    assertEquals(EXPECTED_SELF_TEST_HASH, result.localKeySelfTestHashBase64Url)
+    assertEquals(32, decode(result.localKeySelfTestHashBase64Url).size)
+    assertEquals(1, gateway.getRequests.size)
+    assertCredentialManagerRequest(
+      requestJson = gateway.getRequests.single(),
+      fixture = fixture,
+      expectedChallenge = SELF_TEST_CHALLENGE,
+      expectedTransports = listOf("internal"),
+      expectedTimeoutMilliseconds = SELF_TEST_TIMEOUT_MILLISECONDS,
+    )
+    val remotePayloads = gateway.getRequests.single() + result.serverVerifyPayload
+    assertFalse(remotePayloads.contains(result.localKeySelfTestHashBase64Url))
+    val externallyVisible = remotePayloads + result.localKeySelfTestHashBase64Url
+    assertFalse(externallyVisible.contains(fixture.prfOutputBase64Url))
+    assertFalse(externallyVisible.contains(fixture.walletDekBase64Url))
+    assertFalse(externallyVisible.contains(fixture.walletPlaintextBase64Url))
+    println(
+      "SELF_TEST_COMPOSITION_OBSERVABLE Android gatewayCalls=${gateway.getRequests.size} " +
+        "localHashBytes=${decode(result.localKeySelfTestHashBase64Url).size} " +
+        "challenge=$SELF_TEST_CHALLENGE uv=$USER_VERIFICATION_REQUIRED timeoutMs=$SELF_TEST_TIMEOUT_MILLISECONDS",
+    )
+  }
+
   @Test
   fun concreteCredentialManagerGatewayReceivesServerAssertionContextForCreateAndUnlock() = runTest {
     val fixture = WalletCryptoFixture.load()
@@ -91,6 +146,8 @@ private fun assertCredentialManagerRequest(
   requestJson: String,
   fixture: WalletCryptoFixture,
   expectedChallenge: String,
+  expectedTransports: List<String> = listOf("internal", "hybrid"),
+  expectedTimeoutMilliseconds: Long? = null,
 ) {
   val root = JSONObject(requestJson)
   val credential = root.getJSONArray("allowCredentials").getJSONObject(0)
@@ -107,8 +164,11 @@ private fun assertCredentialManagerRequest(
   assertEquals(USER_VERIFICATION_REQUIRED, root.getString("userVerification"))
   assertEquals("public-key", credential.getString("type"))
   assertEquals(fixture.credentialId, credential.getString("id"))
-  assertEquals(listOf("internal", "hybrid"), credential.getJSONArray("transports").toStringList())
+  assertEquals(expectedTransports, credential.getJSONArray("transports").toStringList())
   assertEquals(fixture.expectedPrfInput, prfInput)
+  if (expectedTimeoutMilliseconds != null) {
+    assertEquals(expectedTimeoutMilliseconds, root.getLong("timeout"))
+  }
 }
 
 private fun authenticationJson(fixture: WalletCryptoFixture): String =

@@ -1,5 +1,8 @@
 package com.raonsecure.prfwallet.passkey
 
+private const val PRF_SELF_TEST_KDF_LABEL = "wallet-prf-self-test:v1"
+private const val PRF_SELF_TEST_HASH_LABEL = "wallet-prf-self-test-hash:v1"
+
 class AndroidWalletLocalCrypto(
   private val prfProvider: PasskeyPrfProvider,
   private val versionStore: SecureWalletVersionStore,
@@ -7,19 +10,41 @@ class AndroidWalletLocalCrypto(
   private val serverVerifyPayloadBuilder: ServerVerifyPayloadBuilder = ServerVerifyPayloadBuilder(),
 ) {
   suspend fun runPrfSelfTest(request: PrfSelfTestRequest): PrfSelfTestResult {
-    ensurePrfAllowed(request.rpId)
-    prfProvider.deriveLocalKey(
-      request = PasskeyPrfRequest(request.credentialId, request.prfInputBase64Url),
-      parameters =
-        PrfKeyDerivationParameters(
-          salt = walletSha256("wallet-prf-self-test:v1${request.rpId}".encodeToByteArray()),
-          info = "wallet-prf-self-test:v1${request.rpId}${request.credentialId}".encodeToByteArray(),
-        ),
-    )
+    val context = request.assertionContext
+    ensurePrfAllowed(context.rpId)
+    val localKey =
+      prfProvider.deriveLocalKey(
+        request =
+          PasskeyPrfRequest(
+            credentialId = context.credentialId,
+            inputBase64Url = context.prfInputBase64Url,
+            rpId = context.rpId,
+            challengeBase64Url = context.challengeBase64Url,
+            userVerification = context.userVerification,
+            credentialTransports = context.credentialTransports,
+            timeoutMilliseconds = context.timeoutMilliseconds,
+          ),
+        parameters =
+          PrfKeyDerivationParameters(
+            salt = walletSha256("$PRF_SELF_TEST_KDF_LABEL${context.rpId}".encodeToByteArray()),
+            info = "$PRF_SELF_TEST_KDF_LABEL${context.rpId}${context.credentialId}".encodeToByteArray(),
+          ),
+      )
+    val selfTestHash =
+      localKey.authenticate(
+        "$PRF_SELF_TEST_HASH_LABEL${context.rpId}${context.credentialId}".encodeToByteArray(),
+      )
+    val encodedSelfTestHash =
+      try {
+        walletBase64Encode(selfTestHash)
+      } finally {
+        selfTestHash.fill(0)
+      }
     return PrfSelfTestResult(
-      credentialId = request.credentialId,
+      credentialId = context.credentialId,
       serverVerifyPayload =
         serverVerifyPayloadBuilder.build(request.assertionCredentialJson, ServerVerifyCeremony.ASSERTION),
+      localKeySelfTestHashBase64Url = encodedSelfTestHash,
     )
   }
 

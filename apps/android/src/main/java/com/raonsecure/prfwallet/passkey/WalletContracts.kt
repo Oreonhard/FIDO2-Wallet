@@ -53,16 +53,25 @@ data class WalletUnlockRequest(
   val timeoutMilliseconds: Long? = null,
 )
 
-data class PrfSelfTestRequest(
+data class PrfSelfTestAssertionContext(
   val rpId: String,
+  val challengeBase64Url: String,
+  val userVerification: String,
   val credentialId: String,
   val prfInputBase64Url: String,
+  val credentialTransports: List<String> = emptyList(),
+  val timeoutMilliseconds: Long? = null,
+)
+
+data class PrfSelfTestRequest(
+  val assertionContext: PrfSelfTestAssertionContext,
   val assertionCredentialJson: String,
 )
 
 data class PrfSelfTestResult(
   val credentialId: String,
   val serverVerifyPayload: String,
+  val localKeySelfTestHashBase64Url: String,
 )
 
 data class PersistedWalletBlob(

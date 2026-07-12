@@ -25,9 +25,14 @@ class CreateUnlockFlowTest {
     val selfTest =
       wallet.runPrfSelfTest(
         PrfSelfTestRequest(
-          rpId = fixture.rpId,
-          credentialId = fixture.credentialId,
-          prfInputBase64Url = fixture.expectedPrfInput,
+          assertionContext =
+            PrfSelfTestAssertionContext(
+              rpId = fixture.rpId,
+              challengeBase64Url = "AA",
+              userVerification = "required",
+              credentialId = fixture.credentialId,
+              prfInputBase64Url = fixture.expectedPrfInput,
+            ),
           assertionCredentialJson = assertionCredentialJson(fixture.credentialId),
         ),
       )
