@@ -97,6 +97,10 @@ start_postgres() {
 }
 
 migrate_database() {
+  if [ "${NODE_OPTIONS+x}" = "x" ]; then
+    unset NODE_OPTIONS
+    evidence_line "node_options=sanitized_inherited"
+  fi
   [ "${QA_WALLET_REGISTRATION_SKIP_MIGRATIONS:-${QA_WALLET_COMPLETE_SKIP_MIGRATIONS:-0}}" = "1" ] && {
     evidence_line "database_migrations=skipped_test_hook"
     return 0
@@ -105,7 +109,7 @@ migrate_database() {
   attempt=1
   while [ "$attempt" -le 5 ]; do
     if output="$(DATABASE_URL="postgresql://prf_wallet_test:prf_wallet_test@127.0.0.1:${DB_PORT}/prf_wallet_test" \
-      node --input-type=module <<'NODE' 2>&1
+      pnpm exec -- node --experimental-strip-types --input-type=module <<'NODE' 2>&1
 import { createDatabase } from "./apps/server/src/db/database.ts"
 import { migrateToLatest } from "./apps/server/src/db/migrator.ts"
 const database = createDatabase({ connectionString: process.env.DATABASE_URL })
@@ -142,7 +146,7 @@ start_server() {
       cd "$ROOT"
       export PORT
       export DATABASE_URL="postgresql://prf_wallet_test:prf_wallet_test@127.0.0.1:${DB_PORT}/prf_wallet_test"
-      exec node --input-type=module <<'NODE'
+      exec pnpm exec -- node --experimental-strip-types --input-type=module <<'NODE'
 import { InMemoryAuthSessionProvider } from "./apps/server/src/auth/auth-session-provider.ts"
 import { createDatabase } from "./apps/server/src/db/database.ts"
 import { createServer } from "./apps/server/src/server.ts"

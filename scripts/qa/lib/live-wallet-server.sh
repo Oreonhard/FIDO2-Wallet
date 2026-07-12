@@ -7,7 +7,7 @@ start_live_server() {
     cd "$ROOT"
     export PORT
     export DATABASE_URL="postgresql://prf_wallet_test:prf_wallet_test@127.0.0.1:${DB_PORT}/prf_wallet_test"
-    exec node --input-type=module <<'NODE'
+    exec pnpm exec -- node --experimental-strip-types --input-type=module <<'NODE'
 import { InMemoryAuthSessionProvider } from "./apps/server/src/auth/auth-session-provider.ts"
 import { createDatabase } from "./apps/server/src/db/database.ts"
 import { createPostgresPairingService } from "./apps/server/src/pairing/postgres.ts"

@@ -2,7 +2,7 @@ record_request_body() {
   local label="$1"
   local file="$2"
   if [ -f "${HELPER_DIR}/live-wallet-lifecycle-payloads.mjs" ]; then
-    (cd "$ROOT" && node "${HELPER_DIR}/live-wallet-lifecycle-payloads.mjs" metadata "$label" "$file" >> "$EVIDENCE")
+    (cd "$ROOT" && pnpm exec -- node --experimental-strip-types "${HELPER_DIR}/live-wallet-lifecycle-payloads.mjs" metadata "$label" "$file" >> "$EVIDENCE")
   fi
   evidence_line "http_${label}_request_redacted<<JSON"
   redact_json_file "$file" >> "$EVIDENCE"
