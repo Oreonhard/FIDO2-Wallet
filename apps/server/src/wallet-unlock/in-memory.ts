@@ -53,6 +53,28 @@ export class InMemoryWalletUnlockStore implements WalletUnlockStore {
     return materials?.find((material) => material.credential.id === input.credentialId)
   }
 
+  async hasRevokedCredentialForWallet(input: {
+    readonly userId: UserId
+    readonly walletId: WalletId
+    readonly credentialId: CredentialId
+  }): Promise<boolean> {
+    const wallet = await this.#wallets.findById(input.userId, input.walletId)
+    const credential = await this.#credentials.findById(input.userId, input.credentialId)
+    if (wallet === undefined || credential?.revokedAt === null || credential === undefined) {
+      return false
+    }
+    for (const wrapping of this.#keyWrappings.values()) {
+      if (
+        wrapping.userId === input.userId &&
+        wrapping.walletId === input.walletId &&
+        wrapping.credentialId === input.credentialId
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   updateCredentialAfterUnlock(input: {
     readonly userId: UserId
     readonly credentialId: CredentialId

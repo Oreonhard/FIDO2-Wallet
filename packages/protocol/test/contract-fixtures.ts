@@ -16,6 +16,9 @@ import {
   WALLET_REGISTRATION_OPTIONS_FIXTURE,
 } from "./contract-fixture-values.ts"
 
+const REVOCATION_LIMITATION =
+  "server_revocation_prevents_future_unlock_responses_but_cannot_delete_ciphertext_already_downloaded_by_clients"
+
 export {
   ASSERTION_WITH_EXTENSIONS,
   BASE64URL_12_BYTES,
@@ -175,7 +178,12 @@ export const CONTRACT_FIXTURES = {
   },
   credentialRevoke: {
     request: { reason: "device_lost", expectedWalletVersion: 12 },
-    response: { revoked: true, credentialId: "cred_123", rotationRecommended: true },
+    response: {
+      revoked: true,
+      credentialId: "cred_123",
+      rotationRecommended: true,
+      revocationLimitation: REVOCATION_LIMITATION,
+    },
   },
   rotationOptions: {
     request: {},
@@ -183,6 +191,7 @@ export const CONTRACT_FIXTURES = {
       walletId: "wallet_123",
       currentWalletVersion: 12,
       currentDekId: "dek_123",
+      ...WALLET_CIPHERTEXT_FIXTURE,
       activeCredentials: [CREDENTIAL_FIXTURE],
       recoveryWrappings: [RECOVERY_WRAPPING_FIXTURE],
     },

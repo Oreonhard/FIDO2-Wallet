@@ -67,6 +67,10 @@ export const RecoveryCompleteResponseSchema = strictObject({
   walletVersion: z.number().int().positive(),
 })
 
+export const RevocationLimitationSchema = z.literal(
+  "server_revocation_prevents_future_unlock_responses_but_cannot_delete_ciphertext_already_downloaded_by_clients",
+)
+
 export const CredentialRevokeRequestSchema = serverRequest({
   reason: z.enum(["user_request", "device_lost", "compromised", "rotation_required"]),
   expectedWalletVersion: z.number().int().positive(),
@@ -75,6 +79,7 @@ export const CredentialRevokeResponseSchema = strictObject({
   revoked: z.literal(true),
   credentialId: CredentialIdSchema,
   rotationRecommended: z.boolean(),
+  revocationLimitation: RevocationLimitationSchema,
 })
 
 export const RotationOptionsRequestSchema = EmptyRequestSchema
@@ -82,6 +87,7 @@ export const RotationOptionsResponseSchema = strictObject({
   walletId: WalletIdSchema,
   currentWalletVersion: z.number().int().positive(),
   currentDekId: DekIdSchema,
+  ...WalletCiphertextSchema,
   activeCredentials: nonemptyReadonlyArray(
     strictObject({ type: z.literal("public-key"), id: CredentialIdSchema }),
   ),
@@ -118,3 +124,8 @@ export type RecoveryWrappingsResponse = z.infer<typeof RecoveryWrappingsResponse
 export type RecoveryOptionsResponse = z.infer<typeof RecoveryOptionsResponseSchema>
 export type RecoveryCompleteRequest = z.infer<typeof RecoveryCompleteRequestSchema>
 export type RecoveryCompleteResponse = z.infer<typeof RecoveryCompleteResponseSchema>
+export type CredentialRevokeRequest = z.infer<typeof CredentialRevokeRequestSchema>
+export type CredentialRevokeResponse = z.infer<typeof CredentialRevokeResponseSchema>
+export type RotationOptionsResponse = z.infer<typeof RotationOptionsResponseSchema>
+export type RotationCompleteRequest = z.infer<typeof RotationCompleteRequestSchema>
+export type RotationCompleteResponse = z.infer<typeof RotationCompleteResponseSchema>

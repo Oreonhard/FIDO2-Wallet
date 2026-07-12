@@ -125,7 +125,15 @@ export class WalletUnlockService {
       walletId,
       credentialId: request.credentialId,
     })
-    if (material === undefined) throw new WalletUnlockError("credential_map_mismatch")
+    if (material === undefined) {
+      const revoked = await this.#store.hasRevokedCredentialForWallet({
+        userId,
+        walletId,
+        credentialId: request.credentialId,
+      })
+      if (revoked) throw new WalletUnlockError("credential_revoked")
+      throw new WalletUnlockError("credential_map_mismatch")
+    }
     const verification = await this.#assertionVerifier.verify({
       userId,
       challengeId: unlockChallengeIdForWalletChallenge({

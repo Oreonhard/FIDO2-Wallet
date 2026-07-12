@@ -111,6 +111,8 @@ function handleWalletUnlockError(error: WalletUnlockError, reply: FastifyReply):
   switch (error.code) {
     case "wallet_not_found":
       return sendError(reply, 404, error.code, error.message)
+    case "credential_revoked":
+      return sendError(reply, 403, error.code, error.message)
     case "credential_map_mismatch":
       return sendError(reply, 400, error.code, error.message)
     case "no_eligible_credentials":

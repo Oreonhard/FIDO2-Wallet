@@ -40,6 +40,35 @@ export class PostgresWalletUnlockStore implements WalletUnlockStore {
     return materials?.find((material) => material.credential.id === input.credentialId)
   }
 
+  async hasRevokedCredentialForWallet(input: {
+    readonly userId: UserId
+    readonly walletId: WalletId
+    readonly credentialId: Parameters<
+      WalletUnlockStore["hasRevokedCredentialForWallet"]
+    >[0]["credentialId"]
+  }): Promise<boolean> {
+    const row = await this.#database
+      .selectFrom("wallet_key_wrappings as wrapping")
+      .innerJoin("webauthn_credentials as credential", (join) =>
+        join
+          .onRef("credential.id", "=", "wrapping.credential_id")
+          .onRef("credential.user_id", "=", "wrapping.user_id"),
+      )
+      .innerJoin("wallets as wallet", (join) =>
+        join
+          .onRef("wallet.id", "=", "wrapping.wallet_id")
+          .onRef("wallet.user_id", "=", "wrapping.user_id"),
+      )
+      .select("credential.id")
+      .where("wrapping.user_id", "=", input.userId)
+      .where("wrapping.wallet_id", "=", input.walletId)
+      .where("wrapping.credential_id", "=", input.credentialId)
+      .where("wallet.status", "=", "active")
+      .where("credential.revoked_at", "is not", null)
+      .executeTakeFirst()
+    return row !== undefined
+  }
+
   updateCredentialAfterUnlock(input: {
     readonly userId: UserId
     readonly credentialId: Parameters<

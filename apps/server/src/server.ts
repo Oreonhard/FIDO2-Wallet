@@ -9,8 +9,12 @@ import { createInMemoryPairingService } from "./pairing/in-memory.ts"
 import { registerPairingRoutes } from "./pairing/routes.ts"
 import type { PairingService } from "./pairing/service.ts"
 import { InMemoryWebAuthnChallengesRepository } from "./repositories/webauthn-challenges-repository.ts"
+import { registerCredentialRoutes } from "./routes/credentials.ts"
 import { registerDevSessionsRoute } from "./routes/dev-sessions.ts"
 import { registerRecoveryRoutes } from "./routes/recovery.ts"
+import { registerWalletRotationRoutes } from "./routes/wallet-rotation.ts"
+import type { CredentialRevokeService } from "./services/credential-revoke-service.ts"
+import type { DekRotationService } from "./services/dek-rotation-service.ts"
 import { InMemoryRecoveryStore } from "./services/recovery-in-memory.ts"
 import { RecoveryWrappingService } from "./services/recovery-wrapping-service.ts"
 import type { Clock } from "./time.ts"
@@ -56,6 +60,14 @@ export type PairingRouteComposition = {
   readonly service: PairingService
 }
 
+export type CredentialRevokeRouteComposition = {
+  readonly service: CredentialRevokeService
+}
+
+export type WalletRotationRouteComposition = {
+  readonly service: DekRotationService
+}
+
 const NOT_FOUND_RESPONSE = {
   error: { code: "not_found", message: "Resource was not found" },
 } as const
@@ -70,6 +82,8 @@ export function createServer(options: {
   readonly walletUnlock?: WalletUnlockRouteComposition
   readonly recovery?: RecoveryRouteComposition
   readonly pairing?: PairingRouteComposition
+  readonly credentialRevoke?: CredentialRevokeRouteComposition
+  readonly rotation?: WalletRotationRouteComposition
   readonly onClose?: () => Promise<void>
 }): FastifyInstance {
   const app = Fastify({ logger: false })
@@ -125,6 +139,20 @@ export function createServer(options: {
     clock: options.clock,
     service: options.pairing?.service ?? defaultWallet.pairing,
   })
+  if (options.credentialRevoke !== undefined) {
+    registerCredentialRoutes(app, {
+      sessionProvider: options.sessionProvider,
+      clock: options.clock,
+      service: options.credentialRevoke.service,
+    })
+  }
+  if (options.rotation !== undefined) {
+    registerWalletRotationRoutes(app, {
+      sessionProvider: options.sessionProvider,
+      clock: options.clock,
+      service: options.rotation.service,
+    })
+  }
   return app
 }
 

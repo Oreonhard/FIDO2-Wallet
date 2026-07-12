@@ -51,6 +51,11 @@ export interface WalletUnlockStore {
     readonly walletId: WalletId
     readonly credentialId: CredentialId
   }): Promise<WalletUnlockMaterial | undefined>
+  hasRevokedCredentialForWallet(input: {
+    readonly userId: UserId
+    readonly walletId: WalletId
+    readonly credentialId: CredentialId
+  }): Promise<boolean>
   updateCredentialAfterUnlock(input: {
     readonly userId: UserId
     readonly credentialId: CredentialId

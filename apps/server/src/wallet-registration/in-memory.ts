@@ -192,6 +192,17 @@ export class InMemoryWalletRegistrationCredentialsRepository
     this.#credentials.set(input.credentialId, { ...credential, prfSelfTestPassed: true })
     return true
   }
+
+  async revokeForLifecycle(input: {
+    readonly userId: UserId
+    readonly credentialId: CredentialId
+    readonly revokedAt: Date
+  }): Promise<boolean> {
+    const credential = await this.findById(input.userId, input.credentialId)
+    if (credential === undefined || credential.revokedAt !== null) return false
+    this.#credentials.set(input.credentialId, { ...credential, revokedAt: input.revokedAt })
+    return true
+  }
 }
 
 export class InMemoryWalletRegistrationTransactionBoundary

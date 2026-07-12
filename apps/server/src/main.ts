@@ -8,6 +8,8 @@ import { createPostgresPairingService } from "./pairing/postgres.ts"
 import { AuthSessionsRepository } from "./repositories/auth-sessions-repository.ts"
 import { createServer } from "./server.ts"
 import { createServerLifecycle } from "./server-lifecycle.ts"
+import { createPostgresCredentialRevokeService } from "./services/credential-revoke-service.ts"
+import { createPostgresDekRotationService } from "./services/dek-rotation-service.ts"
 import { createPostgresRecoveryWrappingService } from "./services/recovery-postgres.ts"
 import { systemClock } from "./time.ts"
 import { createPostgresWalletCompletionService } from "./wallet-completion/postgres.ts"
@@ -59,6 +61,18 @@ function createConfiguredServer(config: ServerConfig): FastifyInstance {
           service: createPostgresPairingService({
             database,
             clock: systemClock,
+          }),
+        },
+        credentialRevoke: {
+          service: createPostgresCredentialRevokeService({
+            database,
+            clock: systemClock,
+          }),
+        },
+        rotation: {
+          service: createPostgresDekRotationService({
+            database,
+            rpConfig,
           }),
         },
         clock: systemClock,
