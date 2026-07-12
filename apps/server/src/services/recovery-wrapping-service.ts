@@ -18,7 +18,11 @@ import type { ChallengeService } from "../webauthn/challenge-service.ts"
 import type { RegistrationVerifier } from "../webauthn/registration-verifier.ts"
 import type { RpConfig } from "../webauthn/rp-config.ts"
 import { RecoveryError } from "./recovery-errors.ts"
-import { recoveryKeyWrappingFor, recoveryMaterial } from "./recovery-key-wrapping.ts"
+import {
+  assertStoredRecoveryMaterial,
+  recoveryKeyWrappingFor,
+  recoveryMaterial,
+} from "./recovery-key-wrapping.ts"
 import {
   challengeFromRegistration,
   primaryRpId,
@@ -76,7 +80,8 @@ export class RecoveryWrappingService {
     walletId: WalletId,
     request: RecoveryWrappingsRequest,
   ): Promise<RecoveryWrappingsResponse> {
-    const material = recoveryMaterial(request)
+    const rpId = primaryRpId(this.#rpConfig)
+    const material = recoveryMaterial({ userId, walletId, request, rpId })
     const stored = await this.#store.createRecoveryWrapping({
       id: DatabaseIdSchemas.recoveryWrapping.parse(
         `recovery_wrapping_${randomBytes(RANDOM_ID_BYTES).toString("base64url")}`,
@@ -153,16 +158,11 @@ export class RecoveryWrappingService {
     if (material.walletVersion !== request.expectedWalletVersion) {
       throw new RecoveryError("recovery_conflict")
     }
-    const challenge = challengeFromRegistration(
-      request.registrationResponse.response.clientDataJSON,
-    )
-    const verified = await this.#registrationVerifier.verify({
-      userId,
-      challengeId: recoveryRegistrationChallengeId(walletId, challenge),
-      response: request.registrationResponse,
-    })
     const credentialId = request.keyWrapping.credentialId
     const rpId = primaryRpId(this.#rpConfig)
+    for (const wrapping of material.recoveryWrappings) {
+      assertStoredRecoveryMaterial({ userId, walletId, wrapping, rpId })
+    }
     const keyWrapping = recoveryKeyWrappingFor({
       userId,
       walletId,
@@ -170,6 +170,14 @@ export class RecoveryWrappingService {
       material,
       request,
       rpId,
+    })
+    const challenge = challengeFromRegistration(
+      request.registrationResponse.response.clientDataJSON,
+    )
+    const verified = await this.#registrationVerifier.verify({
+      userId,
+      challengeId: recoveryRegistrationChallengeId(walletId, challenge),
+      response: request.registrationResponse,
     })
     const stored = await this.#store.completeRecovery({
       credential: {

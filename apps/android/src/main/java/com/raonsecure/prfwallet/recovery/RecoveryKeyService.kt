@@ -105,7 +105,7 @@ class RecoveryKeyService(
     val nonce = randomSource.nextBytes(AES_GCM_NONCE_BYTES)
     requireLength(nonce, AES_GCM_NONCE_BYTES, RecoveryCryptoErrorCode.INVALID_NONCE_LENGTH)
     val material = recoveryKek(key, context)
-    val aad = recoveryWrappingAad(context, material.infoHash)
+    val aad = recoveryWrappingAad(context, material.salt, material.infoHash)
     val wrapped = aesGcm(Cipher.ENCRYPT_MODE, material.key, nonce, aad.canonical.encodeToByteArray(), walletDek)
     return RecoveryWrapping(
       recoveryKeyId = context.recoveryKeyId,
@@ -130,7 +130,7 @@ class RecoveryKeyService(
   ): ByteArray {
     requireLength(key.rawBytes, AES_256_KEY_BYTES, RecoveryCryptoErrorCode.INVALID_RECOVERY_KEY_LENGTH)
     val material = recoveryKek(key, context)
-    val aad = recoveryWrappingAad(context, material.infoHash)
+    val aad = recoveryWrappingAad(context, material.salt, material.infoHash)
     if (wrapping.wrappedDekAad != base64Url(aad.hash)) {
       throw RecoveryCryptoException(RecoveryCryptoErrorCode.AUTHENTICATION_FAILED)
     }
@@ -180,11 +180,13 @@ private fun recoveryKek(
 
 private fun recoveryWrappingAad(
   context: RecoveryWrappingContext,
+  kdfSaltHash: ByteArray,
   kdfInfoHash: ByteArray,
 ): RecoveryAad {
   val canonical =
     "{\"dek_id\":\"${escape(context.dekId)}\",\"kdf_alg\":\"HKDF-SHA256\"," +
-      "\"kdf_info_hash\":\"${base64Url(kdfInfoHash)}\",\"purpose\":\"wallet-recovery-dek-wrap\"," +
+      "\"kdf_info_hash\":\"${base64Url(kdfInfoHash)}\",\"kdf_salt_hash\":\"${base64Url(kdfSaltHash)}\"," +
+      "\"purpose\":\"wallet-recovery-dek-wrap\"," +
       "\"recovery_key_id\":\"${escape(context.recoveryKeyId)}\",\"recovery_method_type\":\"random_code\"," +
       "\"rp_id\":\"${escape(context.rpId)}\",\"user_id\":\"${escape(context.userId)}\"," +
       "\"wallet_id\":\"${escape(context.walletId)}\",\"wallet_version\":${context.walletVersion}," +

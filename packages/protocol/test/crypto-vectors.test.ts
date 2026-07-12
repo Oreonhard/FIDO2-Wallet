@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import rawFixture from "../fixtures/wallet-crypto-v1.json" with { type: "json" }
 import {
   createDekWrappingAad,
+  createRecoveryKekMetadata,
   createRecoveryWrappingAad,
   createWalletBlobAad,
   decodeBase64UrlToBytes,
@@ -98,6 +99,12 @@ describe("crypto-vectors", () => {
   })
 
   it("Given recovery wrapping metadata When AAD is canonicalized Then public recovery fields are bound", () => {
+    const metadata = createRecoveryKekMetadata({
+      rpId: fixture.inputs.rp_id,
+      userId: fixture.inputs.user_id,
+      walletId: fixture.inputs.wallet_id,
+      wrappingVersion: fixture.inputs.wrapping_version,
+    })
     const aad = createRecoveryWrappingAad({
       purpose: "wallet-recovery-dek-wrap",
       rp_id: fixture.inputs.rp_id,
@@ -109,15 +116,17 @@ describe("crypto-vectors", () => {
       wrapping_version: fixture.inputs.wrapping_version,
       wrapping_alg: "AES-GCM-256",
       kdf_alg: "HKDF-SHA256",
-      kdf_salt_hash: fixture.expected.hkdf_salt,
-      kdf_info_hash: fixture.expected.kdf_info_hash,
+      kdf_salt_hash: metadata.kdfSalt,
+      kdf_info_hash: metadata.kdfInfoHash,
       dek_id: fixture.inputs.dek_id,
     })
 
-    expect(aad.canonical).toBe(
-      '{"dek_id":"dek_vector_01","kdf_alg":"HKDF-SHA256","kdf_info_hash":"Hx-7IxP25XIbqKXl4YcGS-UuVMBMeCnahhI66-YIZK0","kdf_salt_hash":"Cr6c5m-bF8p8mXfvRhZKhPF4-CLk2Ig0sF_ltDPCSwY","purpose":"wallet-recovery-dek-wrap","recovery_key_id":"recovery_primary","recovery_method_type":"random_code","rp_id":"wallet.example.com","user_id":"user_vector_01","wallet_id":"wallet_vector_01","wallet_version":3,"wrapping_alg":"AES-GCM-256","wrapping_version":7}',
-    )
-    expect(encodeBytesToBase64Url(aad.hash)).toHaveLength(43)
+    expect(metadata).toEqual({
+      kdfSalt: "eTUu60xHWkIYBRXq1Z7uEPxYBYq_vzB_lZm6i2_iwj4",
+      kdfInfo: "wallet-recovery:v1:wallet.example.com:user_vector_01:wallet_vector_01:7",
+      kdfInfoHash: "D_a_N86j0r73gO829EhX45xmNUmeH5BAACTRYtHPVzw",
+    })
+    expect(encodeBytesToBase64Url(aad.hash)).toBe("0FyRiIYf-GDwUqi2tPorUgoctyliTHGMAQXixM11n9c")
   })
 
   it("Given a caller-provided DEK and nonce When the wallet blob is encrypted and decrypted Then ciphertext and plaintext match", () => {

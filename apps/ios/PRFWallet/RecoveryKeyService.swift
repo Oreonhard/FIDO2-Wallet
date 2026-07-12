@@ -31,9 +31,10 @@ public struct RecoveryKey: Sendable, Equatable {
     self.rawBytes = rawBytes
   }
 
+  @available(macOS 10.15, iOS 13.0, *)
   public var displayCode: String {
     let encoded = WalletBase64URL.encode(rawBytes)
-    let checksum = WalletBase64URL.encode(WalletCrypto.sha256(rawBytes).prefix(4))
+    let checksum = WalletBase64URL.encode(Data(SHA256.hash(data: rawBytes)).prefix(4))
     return "REC1-\(encoded)-\(checksum)"
   }
 }
@@ -126,7 +127,11 @@ public struct RecoveryKeyService: Sendable {
     let nonce = try randomSource.randomData(byteCount: WalletCrypto.nonceBytes)
     guard nonce.count == WalletCrypto.nonceBytes else { throw RecoveryCryptoError.invalidNonceLength }
     let material = recoveryKek(key: key, context: context)
-    let aad = recoveryWrappingAAD(context: context, kdfInfoHash: material.infoHash)
+    let aad = recoveryWrappingAAD(
+      context: context,
+      kdfSaltHash: material.salt,
+      kdfInfoHash: material.infoHash
+    )
     let wrapped = try material.key.seal(
       walletDEK,
       nonce: nonce,
@@ -155,7 +160,11 @@ public struct RecoveryKeyService: Sendable {
   ) throws -> Data {
     try validate(key: key)
     let material = recoveryKek(key: key, context: context)
-    let aad = recoveryWrappingAAD(context: context, kdfInfoHash: material.infoHash)
+    let aad = recoveryWrappingAAD(
+      context: context,
+      kdfSaltHash: material.salt,
+      kdfInfoHash: material.infoHash
+    )
     guard wrapping.wrappedDEKAad == WalletBase64URL.encode(aad.hash) else {
       throw RecoveryCryptoError.authenticationFailed
     }
@@ -181,6 +190,7 @@ public struct RecoveryKeyService: Sendable {
   }
 }
 
+@available(macOS 11.0, iOS 14.0, *)
 private struct RecoveryKekMaterial {
   let key: LocalDerivedKey
   let salt: Data
@@ -213,11 +223,13 @@ private func recoveryKek(key: RecoveryKey, context: RecoveryWrappingContext) -> 
   )
 }
 
+@available(macOS 10.15, iOS 13.0, *)
 private func recoveryWrappingAAD(
   context: RecoveryWrappingContext,
+  kdfSaltHash: Data,
   kdfInfoHash: Data
 ) -> RecoveryAad {
   let canonical =
-    #"{"dek_id":"\#(context.dekID)","kdf_alg":"HKDF-SHA256","kdf_info_hash":"\#(WalletBase64URL.encode(kdfInfoHash))","purpose":"wallet-recovery-dek-wrap","recovery_key_id":"\#(context.recoveryKeyID)","recovery_method_type":"random_code","rp_id":"\#(context.rpID)","user_id":"\#(context.userID)","wallet_id":"\#(context.walletID)","wallet_version":\#(context.walletVersion),"wrapping_alg":"AES-GCM-256","wrapping_version":\#(context.wrappingVersion)}"#
-  return RecoveryAad(canonical: canonical, hash: WalletCrypto.sha256(Data(canonical.utf8)))
+    #"{"dek_id":"\#(context.dekID)","kdf_alg":"HKDF-SHA256","kdf_info_hash":"\#(WalletBase64URL.encode(kdfInfoHash))","kdf_salt_hash":"\#(WalletBase64URL.encode(kdfSaltHash))","purpose":"wallet-recovery-dek-wrap","recovery_key_id":"\#(context.recoveryKeyID)","recovery_method_type":"random_code","rp_id":"\#(context.rpID)","user_id":"\#(context.userID)","wallet_id":"\#(context.walletID)","wallet_version":\#(context.walletVersion),"wrapping_alg":"AES-GCM-256","wrapping_version":\#(context.wrappingVersion)}"#
+  return RecoveryAad(canonical: canonical, hash: Data(SHA256.hash(data: Data(canonical.utf8))))
 }

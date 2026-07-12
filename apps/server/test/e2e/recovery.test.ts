@@ -34,8 +34,7 @@ describe("recovery e2e", () => {
     const harness = await createRecoveryTestHarness()
     try {
       const response = await harness.storeRecoveryWrapping({
-        ...recoveryWrappingPayload(harness.walletId),
-        walletVersion: 2,
+        ...recoveryWrappingPayload(harness.walletId, { walletVersion: 2 }),
       })
 
       expect(response.statusCode).toBe(409)

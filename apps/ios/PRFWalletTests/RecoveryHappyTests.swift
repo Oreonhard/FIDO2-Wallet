@@ -21,6 +21,12 @@ final class RecoveryHappyTests: XCTestCase {
 
     XCTAssertEqual(key.rawBytes.count, 32)
     XCTAssertTrue(key.displayCode.contains("-"))
+    XCTAssertEqual(wrapping.kdfSalt, "9B7xKMuzUPGpGgjMlBPVgXVxD-G5QhMP5TxRcUAd574")
+    XCTAssertEqual(
+      wrapping.kdfInfo,
+      "wallet-recovery:v1:wallet.example.test:user_alice:wallet_recovery_fixture:1"
+    )
+    XCTAssertEqual(wrapping.wrappedDEKAad, "TV3oO8Z9Uo22mhpe_0SziEGzz0tFJX8sqIiqt9M2NmE")
     XCTAssertNil(payload.range(of: Data("walletPlaintext".utf8)))
     XCTAssertNil(payload.range(of: key.rawBytes))
     print(

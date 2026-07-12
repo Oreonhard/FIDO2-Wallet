@@ -24,6 +24,12 @@ class RecoveryHappyTest {
     val payload = wrapping.toServerPayload()
 
     assertEquals(32, key.rawBytes.size)
+    assertEquals("9B7xKMuzUPGpGgjMlBPVgXVxD-G5QhMP5TxRcUAd574", wrapping.kdfSalt)
+    assertEquals(
+      "wallet-recovery:v1:wallet.example.test:user_alice:wallet_recovery_fixture:1",
+      wrapping.kdfInfo,
+    )
+    assertEquals("TV3oO8Z9Uo22mhpe_0SziEGzz0tFJX8sqIiqt9M2NmE", wrapping.wrappedDekAad)
     assertFalse(payload.contains("walletPlaintext"))
     assertFalse(payload.contains(key.displayCode))
     println("RECOVERY_HAPPY_OBSERVABLE Android keyBytes=${key.rawBytes.size}")
