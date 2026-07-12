@@ -1,0 +1,6 @@
+{
+  "case": "recovery-wrong-key",
+  "observable": "local-aead-authentication-failure",
+  "serverCompleteMustNotBeCalled": true,
+  "wrongKeyHash": "mYIEkLMkDsMdHDtNS6JU8BLe4zY4TjFRcD5OuhR_P8E"
+}

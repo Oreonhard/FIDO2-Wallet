@@ -42,6 +42,22 @@ export const OPTIONS_FIXTURE = {
   prfInputsByCredential: { cred_123: { first: BASE64URL_32_BYTES } },
 } as const
 
+export const WALLET_REGISTRATION_OPTIONS_FIXTURE = {
+  challenge: BASE64URL_ONE_BYTE,
+  rp: { id: "example.com", name: "Example Wallet" },
+  user: { id: BASE64URL_ONE_BYTE, name: "user@example.com", displayName: "User" },
+  pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+  timeout: 60000,
+  attestation: "none",
+  excludeCredentials: [],
+  authenticatorSelection: {
+    residentKey: "required",
+    requireResidentKey: true,
+    userVerification: "required",
+  },
+  extensions: { prf: {} },
+} as const
+
 export const PAIRING_PRE_REGISTRATION_TRANSCRIPT_FIXTURE = {
   protocol: "wallet-pairing:v1",
   sessionId: "pair_123",

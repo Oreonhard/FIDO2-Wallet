@@ -13,6 +13,7 @@ import {
   RECOVERY_WRAPPING_FIXTURE,
   REGISTRATION_WITH_EXTENSIONS,
   WALLET_CIPHERTEXT_FIXTURE,
+  WALLET_REGISTRATION_OPTIONS_FIXTURE,
 } from "./contract-fixture-values.ts"
 
 export {
@@ -33,21 +34,7 @@ export const CONTRACT_FIXTURES = {
       walletId: "wallet_123",
       walletVersion: 1,
       serverRandom: BASE64URL_32_BYTES,
-      registrationOptions: {
-        challenge: BASE64URL_ONE_BYTE,
-        rp: { id: "example.com", name: "Example Wallet" },
-        user: { id: BASE64URL_ONE_BYTE, name: "user@example.com", displayName: "User" },
-        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
-        timeout: 60000,
-        attestation: "none",
-        excludeCredentials: [],
-        authenticatorSelection: {
-          residentKey: "required",
-          requireResidentKey: true,
-          userVerification: "required",
-        },
-        extensions: { prf: {} },
-      },
+      registrationOptions: WALLET_REGISTRATION_OPTIONS_FIXTURE,
     },
   },
   registrationVerify: {
@@ -106,6 +93,7 @@ export const CONTRACT_FIXTURES = {
       walletId: "wallet_123",
       ...WALLET_CIPHERTEXT_FIXTURE,
       recoveryWrappings: [RECOVERY_WRAPPING_FIXTURE],
+      registrationOptions: WALLET_REGISTRATION_OPTIONS_FIXTURE,
     },
   },
   recoveryComplete: {

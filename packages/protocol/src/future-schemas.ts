@@ -24,6 +24,7 @@ import {
   serverRequest,
   strictObject,
 } from "./schema-primitives.ts"
+import { WalletRegistrationOptionsSchema } from "./schemas.ts"
 import { AssertionResponseSchema, RegistrationResponseSchema } from "./webauthn-schemas.ts"
 
 export const DevSessionsRequestSchema = serverRequest({
@@ -49,6 +50,7 @@ export const RecoveryOptionsResponseSchema = strictObject({
   walletId: WalletIdSchema,
   ...WalletCiphertextSchema,
   recoveryWrappings: nonemptyReadonlyArray(RecoveryWrappingSchema),
+  registrationOptions: WalletRegistrationOptionsSchema,
 })
 
 export const RecoveryCompleteRequestSchema = serverRequest({
@@ -110,3 +112,9 @@ export const TransactionReauthEventsResponseSchema = strictObject({
   recorded: z.literal(true),
   challengeId: ChallengeIdSchema,
 })
+
+export type RecoveryWrappingsRequest = z.infer<typeof RecoveryWrappingsRequestSchema>
+export type RecoveryWrappingsResponse = z.infer<typeof RecoveryWrappingsResponseSchema>
+export type RecoveryOptionsResponse = z.infer<typeof RecoveryOptionsResponseSchema>
+export type RecoveryCompleteRequest = z.infer<typeof RecoveryCompleteRequestSchema>
+export type RecoveryCompleteResponse = z.infer<typeof RecoveryCompleteResponseSchema>

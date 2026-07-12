@@ -7,6 +7,7 @@ import { createDatabase } from "./db/database.ts"
 import { AuthSessionsRepository } from "./repositories/auth-sessions-repository.ts"
 import { createServer } from "./server.ts"
 import { createServerLifecycle } from "./server-lifecycle.ts"
+import { createPostgresRecoveryWrappingService } from "./services/recovery-postgres.ts"
 import { systemClock } from "./time.ts"
 import { createPostgresWalletCompletionService } from "./wallet-completion/postgres.ts"
 import { createPostgresWalletRegistrationService } from "./wallet-registration/postgres.ts"
@@ -41,6 +42,13 @@ function createConfiguredServer(config: ServerConfig): FastifyInstance {
         },
         walletUnlock: {
           service: createPostgresWalletUnlockService({
+            database,
+            clock: systemClock,
+            rpConfig,
+          }),
+        },
+        recovery: {
+          service: createPostgresRecoveryWrappingService({
             database,
             clock: systemClock,
             rpConfig,

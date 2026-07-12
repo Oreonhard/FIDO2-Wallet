@@ -7,6 +7,9 @@ import {
 import type { AuthSessionProvider, DevAuthSessionIssuer } from "./auth/auth-session-provider.ts"
 import { InMemoryWebAuthnChallengesRepository } from "./repositories/webauthn-challenges-repository.ts"
 import { registerDevSessionsRoute } from "./routes/dev-sessions.ts"
+import { registerRecoveryRoutes } from "./routes/recovery.ts"
+import { InMemoryRecoveryStore } from "./services/recovery-in-memory.ts"
+import { RecoveryWrappingService } from "./services/recovery-wrapping-service.ts"
 import type { Clock } from "./time.ts"
 import {
   createInMemoryWalletCompletionService,
@@ -42,6 +45,10 @@ export type WalletUnlockRouteComposition = {
   readonly service: WalletUnlockService
 }
 
+export type RecoveryRouteComposition = {
+  readonly service: RecoveryWrappingService
+}
+
 const NOT_FOUND_RESPONSE = {
   error: { code: "not_found", message: "Resource was not found" },
 } as const
@@ -54,6 +61,7 @@ export function createServer(options: {
   readonly walletRegistration?: WalletRegistrationRouteComposition
   readonly walletCompletion?: WalletCompletionRouteComposition
   readonly walletUnlock?: WalletUnlockRouteComposition
+  readonly recovery?: RecoveryRouteComposition
   readonly onClose?: () => Promise<void>
 }): FastifyInstance {
   const app = Fastify({ logger: false })
@@ -99,6 +107,11 @@ export function createServer(options: {
     clock: options.clock,
     service: options.walletUnlock?.service ?? defaultWallet.unlock,
   })
+  registerRecoveryRoutes(app, {
+    sessionProvider: options.sessionProvider,
+    clock: options.clock,
+    service: options.recovery?.service ?? defaultWallet.recovery,
+  })
   return app
 }
 
@@ -106,6 +119,7 @@ function createDefaultWalletServices(clock: Clock): {
   readonly registration: WalletRegistrationService
   readonly completion: WalletCompletionService
   readonly unlock: WalletUnlockService
+  readonly recovery: RecoveryWrappingService
 } {
   const challengeRepository = new InMemoryWebAuthnChallengesRepository()
   const challenges = new ChallengeService({
@@ -120,11 +134,12 @@ function createDefaultWalletServices(clock: Clock): {
     rpIds: ["wallet.example.test"],
     origins: ["https://wallet.example.test"],
   })
+  const registrationVerifier = new RegistrationVerifier({ challenges, rpConfig })
   const registration = new WalletRegistrationService({
     wallets,
     credentials,
     challenges,
-    registrationVerifier: new RegistrationVerifier({ challenges, rpConfig }),
+    registrationVerifier,
     rpConfig,
     transactionBoundary: new InMemoryWalletRegistrationTransactionBoundary({
       wallets,
@@ -150,6 +165,12 @@ function createDefaultWalletServices(clock: Clock): {
       challengeRepository,
       keyWrappings,
       clock,
+      rpConfig,
+    }),
+    recovery: new RecoveryWrappingService({
+      store: new InMemoryRecoveryStore({ wallets, credentials, keyWrappings }),
+      challenges,
+      registrationVerifier,
       rpConfig,
     }),
   }

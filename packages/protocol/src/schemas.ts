@@ -59,34 +59,36 @@ export const WalletInitRequestSchema = serverRequest({
   deviceName: DeviceNameSchema,
 })
 
+export const WalletRegistrationOptionsSchema = strictObject({
+  challenge: WebAuthnBinarySchema,
+  rp: strictObject({ id: RpIdSchema, name: RpNameSchema }),
+  user: strictObject({
+    id: WebAuthnBinarySchema,
+    name: UserEmailSchema,
+    displayName: UserDisplayNameSchema,
+  }),
+  pubKeyCredParams: nonemptyReadonlyArray(
+    strictObject({
+      type: z.literal("public-key"),
+      alg: z.union([z.literal(-7), z.literal(-8)]),
+    }),
+  ),
+  timeout: z.number().int().positive().max(600_000),
+  attestation: z.literal("none"),
+  excludeCredentials: readonlyArray(CredentialDescriptorSchema),
+  authenticatorSelection: strictObject({
+    residentKey: z.literal("required"),
+    requireResidentKey: z.literal(true),
+    userVerification: UserVerificationSchema,
+  }),
+  extensions: strictObject({ prf: strictObject({}) }),
+})
+
 export const WalletInitResponseSchema = strictObject({
   walletId: WalletIdSchema,
   walletVersion: z.literal(1),
   serverRandom: Sha256Base64UrlSchema,
-  registrationOptions: strictObject({
-    challenge: WebAuthnBinarySchema,
-    rp: strictObject({ id: RpIdSchema, name: RpNameSchema }),
-    user: strictObject({
-      id: WebAuthnBinarySchema,
-      name: UserEmailSchema,
-      displayName: UserDisplayNameSchema,
-    }),
-    pubKeyCredParams: nonemptyReadonlyArray(
-      strictObject({
-        type: z.literal("public-key"),
-        alg: z.union([z.literal(-7), z.literal(-8)]),
-      }),
-    ),
-    timeout: z.number().int().positive().max(600_000),
-    attestation: z.literal("none"),
-    excludeCredentials: readonlyArray(CredentialDescriptorSchema),
-    authenticatorSelection: strictObject({
-      residentKey: z.literal("required"),
-      requireResidentKey: z.literal(true),
-      userVerification: UserVerificationSchema,
-    }),
-    extensions: strictObject({ prf: strictObject({}) }),
-  }),
+  registrationOptions: WalletRegistrationOptionsSchema,
 })
 
 export const RegistrationVerifyRequestSchema = serverRequest({
@@ -142,6 +144,7 @@ export const UnlockVerifyResponseSchema = strictObject({
 })
 
 export type WalletInitRequest = z.infer<typeof WalletInitRequestSchema>
+export type WalletRegistrationOptions = z.infer<typeof WalletRegistrationOptionsSchema>
 export type WalletInitResponse = z.infer<typeof WalletInitResponseSchema>
 export type RegistrationVerifyRequest = z.infer<typeof RegistrationVerifyRequestSchema>
 export type RegistrationVerifyResponse = z.infer<typeof RegistrationVerifyResponseSchema>
