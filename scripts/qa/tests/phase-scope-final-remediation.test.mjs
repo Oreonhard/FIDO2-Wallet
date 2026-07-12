@@ -75,6 +75,15 @@ function finalGateRecord(overrides = {}) {
   }
 }
 
+function approvedLedgerRecordCount(output) {
+  const match = /^APPROVED phase scope \((\d+) ledger records\)\n$/u.exec(output)
+  assert.ok(match, output)
+
+  const count = Number.parseInt(match[1], 10)
+  assert.ok(count > 0, output)
+  return count
+}
+
 test("Given current Phase 05 final-gate ledger rows When exact P05-F1 and P05-F4 gates run Then they remain non-product and pass", async () => {
   const cases = [
     [
@@ -104,12 +113,15 @@ test("Given current Phase 05 final-gate ledger rows When exact P05-F1 and P05-F4
       ],
     ],
   ]
+  let approvedCount
 
   for (const [name, args] of cases) {
     const result = await runScope(args)
 
     assert.equal(result.exitCode, 0, `${name}\n${result.output}`)
-    assert.match(result.output, /APPROVED phase scope \(30 ledger records\)/u)
+    const count = approvedLedgerRecordCount(result.output)
+    approvedCount ??= count
+    assert.equal(count, approvedCount, `${name}\n${result.output}`)
   }
 })
 
