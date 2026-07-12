@@ -122,4 +122,110 @@ final class CreateUnlockFlowTests: XCTestCase {
       }
     }
   }
+
+  func testCreateUsesAssertionLocalPRFOutputForKEKWithoutSecondProviderDerivation()
+    async throws
+  {
+    let fixture = try WalletCryptoFixture.load()
+    let credentialID = try fixture.string(fixture.inputs, "credential_id")
+    let provider = AssertionLocalOutputPasskeyProvider(
+      credentialID: credentialID,
+      localPRFOutput: try fixture.data(fixture.inputs, "prf_output")
+    )
+    let client = RecordingWalletInitClient(fixture: fixture)
+    let service = PRFWalletCreateUnlockService(
+      client: client,
+      passkeys: provider,
+      persistence: MemoryWalletPersistence(),
+      versionStore: MemoryWalletVersionStore(),
+      randomSource: DeterministicWalletRandomSource(
+        walletDEK: try fixture.data(fixture.inputs, "wallet_dek"),
+        walletBlobNonce: try fixture.data(fixture.inputs, "blob_nonce"),
+        dekWrappingNonce: try fixture.data(fixture.inputs, "wrap_nonce")
+      )
+    )
+
+    _ = try await service.createWallet(
+      deviceName: "iPhone 16 Pro",
+      plaintext: try fixture.data(fixture.inputs, "wallet_plaintext"),
+      dekID: try fixture.string(fixture.inputs, "dek_id"),
+      blobVersion: try fixture.int(fixture.inputs, "blob_version"),
+      wrappingVersion: try fixture.int(fixture.inputs, "wrapping_version")
+    )
+
+    let completed = await client.completedRequest
+    XCTAssertEqual(
+      completed?.keyWrapping.wrappedDEK,
+      try fixture.string(fixture.expected, "wrapped_dek")
+    )
+    let deriveLocalKeyCalls = await provider.deriveLocalKeyCalls
+    XCTAssertEqual(deriveLocalKeyCalls, 0)
+  }
+}
+
+actor AssertionLocalOutputPasskeyProvider: PasskeyWalletProvider {
+  let credentialID: String
+  let localPRFOutput: Data
+  private(set) var deriveLocalKeyCalls = 0
+
+  init(credentialID: String, localPRFOutput: Data) {
+    self.credentialID = credentialID
+    self.localPRFOutput = localPRFOutput
+  }
+
+  func register(optionsJSON: Data) async throws -> PasskeyRegistrationResult {
+    PasskeyRegistrationResult(
+      credentialID: credentialID,
+      clientObservedPRFEnabled: true,
+      credentialJSON: Data(
+        """
+        {
+          "id":"\(credentialID)",
+          "rawId":"\(credentialID)",
+          "type":"public-key",
+          "response":{
+            "clientDataJSON":"AA",
+            "attestationObject":"AA",
+            "publicKeyAlgorithm":-7
+          },
+          "clientExtensionResults":{"prf":{"enabled":true}}
+        }
+        """.utf8
+      )
+    )
+  }
+
+  func assertPRF(options: WalletPRFOptions) async throws -> PasskeyPRFAssertionResult {
+    guard let prfInput = options.prfInputsByCredential[credentialID] else {
+      throw WalletCreateUnlockError.credentialMappingMismatch
+    }
+    return PasskeyPRFAssertionResult(
+      credentialID: credentialID,
+      prfInput: try WalletBase64URL.decode(prfInput),
+      localPRFOutput: localPRFOutput,
+      assertionJSON: Data(
+        """
+        {
+          "id":"\(credentialID)",
+          "rawId":"\(credentialID)",
+          "type":"public-key",
+          "response":{
+            "clientDataJSON":"AA",
+            "authenticatorData":"AA",
+            "signature":"AA"
+          },
+          "clientExtensionResults":{"prf":{"enabled":true}}
+        }
+        """.utf8
+      )
+    )
+  }
+
+  func deriveLocalKey(
+    for request: PasskeyPRFRequest,
+    parameters: PRFKeyDerivationParameters
+  ) async throws -> LocalDerivedKey {
+    deriveLocalKeyCalls += 1
+    throw PasskeyPRFProviderError.unavailable
+  }
 }

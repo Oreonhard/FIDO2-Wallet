@@ -74,6 +74,7 @@ public struct PRFWalletCreateUnlockService<Provider: PasskeyWalletProvider>: Sen
       walletVersion: initResponse.walletVersion,
       credentialID: assertion.credentialID,
       assertionPRFInput: assertion.prfInput,
+      assertionPRFOutput: assertion.localPRFOutput,
       plaintext: plaintext,
       dekID: dekID,
       blobVersion: blobVersion,
@@ -109,14 +110,15 @@ public struct PRFWalletCreateUnlockService<Provider: PasskeyWalletProvider>: Sen
       credentialID: assertion.credentialID,
       assertionPayload: assertionPayload
     )
-    try await WalletRollbackGuard(versionStore: versionStore).validate(
-      walletID: walletID,
-      walletVersion: unlocked.ciphertext.walletVersion
-    )
     let plaintext = try await decrypt(
       walletID: walletID,
       ciphertext: unlocked.ciphertext,
-      keyWrapping: unlocked.keyWrapping
+      keyWrapping: unlocked.keyWrapping,
+      assertionPRFOutput: assertion.localPRFOutput
+    )
+    try await WalletRollbackGuard(versionStore: versionStore).validate(
+      walletID: walletID,
+      walletVersion: unlocked.ciphertext.walletVersion
     )
     return WalletUnlockResult(walletID: walletID, plaintext: plaintext)
   }

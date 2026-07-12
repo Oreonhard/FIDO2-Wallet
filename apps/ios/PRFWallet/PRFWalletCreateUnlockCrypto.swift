@@ -7,6 +7,7 @@ extension PRFWalletCreateUnlockService {
     walletVersion: Int,
     credentialID: String,
     assertionPRFInput: Data,
+    assertionPRFOutput: Data,
     plaintext: Data,
     dekID: String,
     blobVersion: Int,
@@ -37,8 +38,8 @@ extension PRFWalletCreateUnlockService {
       credentialID: credentialID,
       wrappingVersion: wrappingVersion
     )
-    let kek = try await passkeys.deriveLocalKey(
-      for: PasskeyPRFRequest(credentialID: credentialID, input: prfInput),
+    let kek = try PRFLocalKeyDerivation.derive(
+      prfOutput: assertionPRFOutput,
       parameters: PRFKeyDerivationParameters(
         salt: WalletCrypto.hkdfSalt(rpID: rpID, userID: userID, walletID: walletID),
         info: Data(kdfInfo.utf8)
@@ -86,15 +87,13 @@ extension PRFWalletCreateUnlockService {
   func decrypt(
     walletID: String,
     ciphertext: WalletCompleteRequest,
-    keyWrapping: WalletKeyWrapping
+    keyWrapping: WalletKeyWrapping,
+    assertionPRFOutput: Data
   ) async throws -> Data {
     let kdfInfo = keyWrapping.kdfInfo
     let prfInput = try WalletBase64URL.decode(keyWrapping.prfInput)
-    let kek = try await passkeys.deriveLocalKey(
-      for: PasskeyPRFRequest(
-        credentialID: keyWrapping.credentialID,
-        input: prfInput
-      ),
+    let kek = try PRFLocalKeyDerivation.derive(
+      prfOutput: assertionPRFOutput,
       parameters: PRFKeyDerivationParameters(
         salt: WalletCrypto.hkdfSalt(rpID: rpID, userID: userID, walletID: walletID),
         info: Data(kdfInfo.utf8)

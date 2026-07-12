@@ -79,7 +79,7 @@ enum PRFLocalKeyDerivation {
     prfOutput: Data,
     parameters: PRFKeyDerivationParameters
   ) throws -> LocalDerivedKey {
-    guard !prfOutput.isEmpty,
+    guard prfOutput.count == 32,
       !parameters.salt.isEmpty,
       !parameters.info.isEmpty,
       (16...64).contains(parameters.outputByteCount)

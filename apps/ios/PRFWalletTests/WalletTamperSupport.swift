@@ -42,12 +42,13 @@ enum WalletUnlockTamper: Sendable, CaseIterable {
 
 extension WalletCompleteRequest {
   func copy(
+    walletVersion: Int? = nil,
     encryptedWalletBlob: String? = nil,
     encryptedBlobAad: String? = nil,
     keyWrapping: WalletKeyWrapping? = nil
   ) -> WalletCompleteRequest {
     WalletCompleteRequest(
-      walletVersion: walletVersion,
+      walletVersion: walletVersion ?? self.walletVersion,
       blobVersion: blobVersion,
       dekID: dekID,
       aeadAlg: aeadAlg,

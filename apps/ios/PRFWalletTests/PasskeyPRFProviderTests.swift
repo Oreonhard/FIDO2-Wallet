@@ -19,4 +19,31 @@ final class PasskeyPRFProviderTests: XCTestCase {
 
     XCTAssertEqual(authentication.count, 32)
   }
+
+  func testPRFLocalKeyDerivationRejectsNon32ByteOutputs() throws {
+    let parameters = PRFKeyDerivationParameters(
+      salt: Data(repeating: 0x22, count: 32),
+      info: Data("wallet-kek:v1:test".utf8),
+      outputByteCount: 32
+    )
+
+    for byteCount in [0, 31, 33] {
+      XCTAssertThrowsError(
+        try PRFLocalKeyDerivation.derive(
+          prfOutput: Data(repeating: 0x2A, count: byteCount),
+          parameters: parameters
+        ),
+        "PRF output length \(byteCount) must be rejected"
+      ) { error in
+        XCTAssertEqual(error as? PasskeyPRFProviderError, .invalidDerivationParameters)
+      }
+    }
+
+    XCTAssertNoThrow(
+      try PRFLocalKeyDerivation.derive(
+        prfOutput: Data(repeating: 0x2A, count: 32),
+        parameters: parameters
+      )
+    )
+  }
 }

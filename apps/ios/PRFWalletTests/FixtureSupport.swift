@@ -47,6 +47,7 @@ actor RecordingWalletInitClient: WalletInitClient {
   private(set) var selfTestPayload: Data?
   private(set) var unlockPayload: Data?
   private var unlockTamper: WalletUnlockTamper?
+  private var unlockOverride: WalletCompleteRequest?
 
   init(fixture: WalletCryptoFixture) {
     self.fixture = fixture
@@ -109,7 +110,7 @@ actor RecordingWalletInitClient: WalletInitClient {
     guard let request = completedRequest else {
       throw WalletCreateUnlockError.walletRecordMissing
     }
-    let tampered = unlockTamper?.apply(to: request) ?? request
+    let tampered = unlockOverride ?? unlockTamper?.apply(to: request) ?? request
     return WalletUnlockResponse(
       walletID: walletID,
       ciphertext: tampered,
@@ -119,6 +120,10 @@ actor RecordingWalletInitClient: WalletInitClient {
 
   func tamperNextUnlock(_ tamper: WalletUnlockTamper) {
     unlockTamper = tamper
+  }
+
+  func overrideNextUnlock(_ request: WalletCompleteRequest) {
+    unlockOverride = request
   }
 
   private func fixtureOptions() throws -> WalletPRFOptions {
@@ -166,6 +171,7 @@ struct FixturePasskeyProvider: PasskeyWalletProvider {
     return PasskeyPRFAssertionResult(
       credentialID: credentialID,
       prfInput: try WalletBase64URL.decode(prfInput),
+      localPRFOutput: prfOutput,
       assertionJSON: Data(
         """
         {

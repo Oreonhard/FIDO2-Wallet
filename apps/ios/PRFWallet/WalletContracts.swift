@@ -85,17 +85,19 @@ public struct PasskeyRegistrationResult: Sendable {
 public struct PasskeyPRFAssertionResult: Sendable {
   public let credentialID: String
   public let prfInput: Data
+  public let localPRFOutput: Data
   public let assertionJSON: Data
 
-  public init(credentialID: String, prfInput: Data, assertionJSON: Data) {
+  public init(credentialID: String, prfInput: Data, localPRFOutput: Data, assertionJSON: Data) {
     self.credentialID = credentialID
     self.prfInput = prfInput
+    self.localPRFOutput = localPRFOutput
     self.assertionJSON = assertionJSON
   }
 }
 
 @available(macOS 11.0, iOS 14.0, *)
-public protocol PasskeyWalletProvider: PasskeyPRFProvider {
+public protocol PasskeyWalletProvider: Sendable {
   func register(optionsJSON: Data) async throws -> PasskeyRegistrationResult
   func assertPRF(options: WalletPRFOptions) async throws -> PasskeyPRFAssertionResult
 }

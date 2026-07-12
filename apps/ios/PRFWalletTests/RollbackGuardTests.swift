@@ -51,4 +51,54 @@ final class RollbackGuardTests: XCTestCase {
     }
   }
 
+  func testTamperedHighVersionUnlockDoesNotAdvanceLastSeenVersion() async throws {
+    let fixture = try WalletCryptoFixture.load()
+    let credentialID = try fixture.string(fixture.inputs, "credential_id")
+    let walletID = try fixture.string(fixture.inputs, "wallet_id")
+    let initialVersion = try fixture.int(fixture.inputs, "wallet_version")
+    let client = RecordingWalletInitClient(fixture: fixture)
+    let versionStore = MemoryWalletVersionStore()
+    let service = PRFWalletCreateUnlockService(
+      client: client,
+      passkeys: FixturePasskeyProvider(
+        credentialID: credentialID,
+        prfOutput: try fixture.data(fixture.inputs, "prf_output")
+      ),
+      persistence: MemoryWalletPersistence(),
+      versionStore: versionStore,
+      randomSource: DeterministicWalletRandomSource(
+        walletDEK: try fixture.data(fixture.inputs, "wallet_dek"),
+        walletBlobNonce: try fixture.data(fixture.inputs, "blob_nonce"),
+        dekWrappingNonce: try fixture.data(fixture.inputs, "wrap_nonce")
+      )
+    )
+
+    _ = try await service.createWallet(
+      deviceName: "iPhone 16 Pro",
+      plaintext: try fixture.data(fixture.inputs, "wallet_plaintext"),
+      dekID: try fixture.string(fixture.inputs, "dek_id"),
+      blobVersion: try fixture.int(fixture.inputs, "blob_version"),
+      wrappingVersion: try fixture.int(fixture.inputs, "wrapping_version")
+    )
+    let completedRequest = await client.completedRequest
+    let completed = try XCTUnwrap(completedRequest)
+    await client.overrideNextUnlock(
+      completed.copy(
+        walletVersion: initialVersion + 100,
+        encryptedWalletBlob: WalletUnlockTamper.encryptedWalletBlob.apply(to: completed)
+          .encryptedWalletBlob
+      )
+    )
+
+    await xctAssertThrowsErrorAsync {
+      try await service.unlockWallet(walletID: walletID)
+    }
+    let lastSeen = try await versionStore.lastSeenWalletVersion(walletID: walletID)
+    XCTAssertEqual(
+      lastSeen,
+      initialVersion,
+      "tampered high-version unlock must not advance rollback guard state before AEAD succeeds"
+    )
+  }
+
 }
