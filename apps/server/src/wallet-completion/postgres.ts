@@ -1,5 +1,4 @@
 import type { Kysely, Transaction } from "kysely"
-import { sql } from "kysely"
 import type { Database } from "../db/schema.ts"
 import { PostgresWebAuthnChallengesRepository } from "../repositories/postgres-webauthn-challenges-repository.ts"
 import type { WalletCiphertextUpdate } from "../repositories/wallets-repository.ts"
@@ -8,6 +7,7 @@ import {
   type SignCountReliability,
   WebAuthnCredentialsRepository,
 } from "../repositories/webauthn-credentials-repository.ts"
+import { WalletVersionService } from "../services/wallet-version-service.ts"
 import type { Clock } from "../time.ts"
 import { AssertionVerifier } from "../webauthn/assertion-verifier.ts"
 import { ChallengeService } from "../webauthn/challenge-service.ts"
@@ -41,11 +41,13 @@ export function createPostgresWalletCompletionService(options: {
 class PostgresWalletCompletionStore implements WalletCompletionStore {
   readonly #database: Kysely<Database> | Transaction<Database>
   readonly #wallets: WalletsRepository
+  readonly #versions: WalletVersionService
   readonly #credentials: WebAuthnCredentialsRepository
 
   constructor(database: Kysely<Database> | Transaction<Database>) {
     this.#database = database
     this.#wallets = new WalletsRepository(database)
+    this.#versions = new WalletVersionService(this.#wallets)
     this.#credentials = new WebAuthnCredentialsRepository(database)
   }
 
@@ -89,7 +91,6 @@ class PostgresWalletCompletionStore implements WalletCompletionStore {
       .executeTakeFirst()
     if (wallet === undefined) return { kind: "wallet_not_found" }
     if (wallet.status !== "initializing") return { kind: "wallet_already_completed" }
-    if (wallet.wallet_version !== input.expectedWalletVersion) return { kind: "conflict" }
 
     const credential = await this.#credentials.findById(
       input.userId,
@@ -99,25 +100,14 @@ class PostgresWalletCompletionStore implements WalletCompletionStore {
       return { kind: "credential_not_verified" }
     }
 
-    const updated = await this.#database
-      .updateTable("wallets")
-      .set({
-        encrypted_blob: input.ciphertext.encryptedBlob,
-        encrypted_blob_nonce: input.ciphertext.encryptedBlobNonce,
-        encrypted_blob_aad_hash: input.ciphertext.encryptedBlobAadHash,
-        blob_version: input.ciphertext.blobVersion,
-        aead_alg: input.ciphertext.aeadAlg,
-        dek_id: input.ciphertext.dekId,
-        status: "active",
-        updated_at: sql`now()`,
-      })
-      .where("id", "=", input.walletId)
-      .where("user_id", "=", input.userId)
-      .where("wallet_version", "=", input.expectedWalletVersion)
-      .where("status", "=", "initializing")
-      .returning("wallet_version")
-      .executeTakeFirst()
-    if (updated === undefined) return { kind: "conflict" }
+    const updated = await this.#versions.updateCiphertext({
+      operation: "complete",
+      userId: input.userId,
+      walletId: input.walletId,
+      expectedWalletVersion: input.expectedWalletVersion,
+      ciphertext: input.ciphertext,
+      status: "active",
+    })
 
     try {
       await this.#database
@@ -126,7 +116,7 @@ class PostgresWalletCompletionStore implements WalletCompletionStore {
           id: input.keyWrapping.id,
           user_id: input.userId,
           wallet_id: input.walletId,
-          wallet_version: updated.wallet_version,
+          wallet_version: updated.walletVersion,
           credential_id: input.keyWrapping.credentialId,
           dek_id: input.keyWrapping.dekId,
           prf_input: input.keyWrapping.prfInput,
@@ -147,7 +137,7 @@ class PostgresWalletCompletionStore implements WalletCompletionStore {
       if (isPostgresUniqueViolation(error)) return { kind: "conflict" }
       throw error
     }
-    return { kind: "completed", walletVersion: updated.wallet_version }
+    return { kind: "completed", walletVersion: updated.walletVersion }
   }
 }
 

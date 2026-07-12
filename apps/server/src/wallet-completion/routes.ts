@@ -9,6 +9,7 @@ import {
 } from "../../../../packages/protocol/src/schemas.ts"
 import { authSessionPreHandler, requireAuthSession } from "../auth/auth-session-middleware.ts"
 import type { AuthSessionProvider } from "../auth/auth-session-provider.ts"
+import { WalletVersionConflictError } from "../errors/wallet-version-conflict.ts"
 import type { Clock } from "../time.ts"
 import { ChallengeError } from "../webauthn/challenge-service.ts"
 import { WebAuthnVerificationError } from "../webauthn/registration-verifier.ts"
@@ -109,6 +110,9 @@ function handleWalletCompletionRouteError(
   log: FastifyBaseLogger,
 ): FastifyReply {
   if (error instanceof WalletCompletionError) return handleWalletCompletionError(error, reply)
+  if (error instanceof WalletVersionConflictError) {
+    return sendError(reply, 409, error.code, error.message)
+  }
   if (error instanceof ChallengeError) return handleChallengeError(error, reply)
   if (error instanceof WebAuthnVerificationError) {
     switch (error.code) {

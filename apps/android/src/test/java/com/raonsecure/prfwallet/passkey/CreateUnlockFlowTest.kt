@@ -126,6 +126,44 @@ class CreateUnlockFlowTest {
   }
 
   @Test
+  fun lowerWalletVersionWithTamperedCiphertextIsRejectedBeforeAuthenticationFailure() = runTest {
+    val fixture = WalletCryptoFixture.load()
+    val wallet =
+      AndroidWalletLocalCrypto(
+        prfProvider = FakePasskeyPrfProvider(fixture.prfOutput),
+        versionStore = InMemorySecureWalletVersionStore(),
+        randomSource =
+          DeterministicWalletRandomSource(
+            listOf(fixture.walletDek, fixture.blobNonce, fixture.wrapNonce),
+          ),
+      )
+    val persisted = wallet.createFixtureWallet(fixture)
+    val tamperedLowerVersion =
+      persisted.copy(
+        walletVersion = fixture.walletVersion - 1,
+        encryptedBlobAadBase64Url = tamperBase64Url(persisted.encryptedBlobAadBase64Url),
+      )
+
+    val error = captureWalletError {
+      wallet.unlockWallet(
+        WalletUnlockRequest(
+          rpId = fixture.rpId,
+          userId = fixture.userId,
+          walletId = fixture.walletId,
+          credentialId = fixture.credentialId,
+          wrappingVersion = fixture.wrappingVersion,
+          clientRandom = fixture.clientRandom,
+          serverRandom = fixture.serverRandom,
+          persistedWallet = tamperedLowerVersion,
+        ),
+      )
+    }
+
+    assertEquals(WalletLocalCryptoErrorCode.ROLLBACK_DETECTED, error.code)
+    println("ROLLBACK_GUARD_OBSERVABLE Android rejectedBeforeAuthFailure=${error.code}")
+  }
+
+  @Test
   fun wrongCredentialMappingIsRejected() = runTest {
     val fixture = WalletCryptoFixture.load()
     val wallet =
@@ -168,4 +206,7 @@ class CreateUnlockFlowTest {
       "clientExtensionResults":{"prf":{"enabled":true,"results":{"first":"PRF_RESULT_SENTINEL"}}}
     }
     """.trimIndent()
+
+  private fun tamperBase64Url(value: String): String =
+    if (value.first() == 'A') "B${value.drop(1)}" else "A${value.drop(1)}"
 }

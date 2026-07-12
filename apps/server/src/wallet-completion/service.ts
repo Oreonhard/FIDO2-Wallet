@@ -164,9 +164,6 @@ export class WalletCompletionService {
     if (wallet === undefined) throw new WalletCompletionError("wallet_not_found")
     if (wallet.status !== "initializing")
       throw new WalletCompletionError("wallet_already_completed")
-    if (wallet.walletVersion !== request.walletVersion) {
-      throw new WalletCompletionError("stale_wallet_version")
-    }
     const credential = await this.#store.findCredential(userId, request.keyWrapping.credentialId)
     if (credential === undefined) throw new WalletCompletionError("credential_map_mismatch")
     if (!credential.prfSelfTestPassed) throw new WalletCompletionError("prf_self_test_required")

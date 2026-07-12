@@ -9,12 +9,16 @@ public struct WalletRollbackGuard: Sendable {
   }
 
   public func validate(walletID: String, walletVersion: Int) async throws {
+    try await rejectRollback(walletID: walletID, walletVersion: walletVersion)
+    try await versionStore.storeLastSeenWalletVersion(walletVersion, walletID: walletID)
+  }
+
+  public func rejectRollback(walletID: String, walletVersion: Int) async throws {
     if let lastSeen = try await versionStore.lastSeenWalletVersion(walletID: walletID),
       walletVersion < lastSeen
     {
       throw WalletCreateUnlockError.rollbackDetected
     }
-    try await versionStore.storeLastSeenWalletVersion(walletVersion, walletID: walletID)
   }
 }
 
