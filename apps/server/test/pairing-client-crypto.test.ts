@@ -7,6 +7,7 @@ import {
   generatePairingKeyPair,
   pairingTransferAad,
 } from "../src/pairing/client-crypto.ts"
+import { PairingCryptoError } from "../src/pairing/errors.ts"
 import { PairingTransferTranscriptSchema } from "../src/pairing/schema-types.ts"
 
 describe("pairing client crypto", () => {
@@ -78,6 +79,9 @@ describe("pairing client crypto", () => {
     expect(substitutedSas).not.toBe(d1Sas)
     expect(decrypted).toEqual(walletDek)
     expect(encrypted.encryptedDekPayloadAad).toBe(pairingTransferAad(transferTranscript))
-    await expect(decryptMutated).rejects.toThrow("pairing_dek_authentication_failed")
+    await expect(decryptMutated).rejects.toBeInstanceOf(PairingCryptoError)
+    await expect(decryptMutated).rejects.toMatchObject({
+      code: "pairing_dek_authentication_failed",
+    })
   })
 })

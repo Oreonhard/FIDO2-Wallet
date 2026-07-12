@@ -5,6 +5,7 @@ import {
   encodeBytesToBase64Url,
 } from "../../../../packages/protocol/src/base64url.ts"
 import { canonicalizeJson } from "../../../../packages/protocol/src/canonical-json.ts"
+import { PairingCryptoError } from "./errors.ts"
 import type { PairingTransferTranscript } from "./schema-types.ts"
 import { PairingTransferTranscriptSchema } from "./schema-types.ts"
 
@@ -121,7 +122,8 @@ export async function decryptPairingDek(input: {
     )
     return new Uint8Array(decrypted)
   } catch (error) {
-    if (error instanceof DOMException) throw new Error("pairing_dek_authentication_failed")
+    if (error instanceof DOMException)
+      throw new PairingCryptoError("pairing_dek_authentication_failed", { cause: error })
     throw error
   }
 }

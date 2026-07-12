@@ -75,8 +75,11 @@ export interface PairingStore {
   }): Promise<boolean>
   insertSession(session: StoredPairingSession): Promise<boolean>
   findSession(userId: UserId, pairingId: PairingId): Promise<StoredPairingSession | undefined>
-  saveSession(session: StoredPairingSession): Promise<void>
-  insertKeyWrapping(input: StoredPairingKeyWrapping): Promise<boolean>
+  saveSession(session: StoredPairingSession): Promise<boolean>
+  completeSession(input: {
+    readonly session: StoredPairingSession
+    readonly keyWrapping: StoredPairingKeyWrapping
+  }): Promise<boolean>
 }
 
 export class PairingService {
@@ -136,7 +139,8 @@ export class PairingService {
       preRegistrationTranscriptHash: hashJson(transcript),
       status: "joined" as const,
     }
-    await this.#store.saveSession(joined)
+    const saved = await this.#store.saveSession(joined)
+    if (!saved) throw new PairingError("pairing_state_conflict")
     return joinedResponse(joined)
   }
 
@@ -152,7 +156,8 @@ export class PairingService {
     if (session.preRegistrationTranscriptHash !== request.preRegistrationTranscriptHash) {
       throw new PairingError("pairing_sas_mismatch")
     }
-    await this.#store.saveSession({ ...session, status: "approved" })
+    const saved = await this.#store.saveSession({ ...session, status: "approved" })
+    if (!saved) throw new PairingError("pairing_state_conflict")
     return { approved: true, sessionId: request.sessionId, state: "approved" }
   }
 
@@ -177,7 +182,7 @@ export class PairingService {
     ) {
       throw new PairingError("pairing_transcript_mismatch")
     }
-    await this.#store.saveSession({
+    const saved = await this.#store.saveSession({
       ...session,
       newCredentialId: request.transferTranscript.newCredentialId,
       transferTranscriptHash: request.transferTranscriptHash,
@@ -187,6 +192,7 @@ export class PairingService {
       encryptedDekPayloadHash: request.encryptedDekPayloadHash,
       status: "dek_transferred",
     })
+    if (!saved) throw new PairingError("pairing_state_conflict")
     return { accepted: true, sessionId: request.sessionId, state: "dek_transferred" }
   }
 
@@ -215,16 +221,16 @@ export class PairingService {
     if (credential === undefined || credential.revokedAt !== null) {
       throw new PairingError("credential_map_mismatch")
     }
-    const inserted = await this.#store.insertKeyWrapping(
-      pairingKeyWrappingFor({
+    const completed = await this.#store.completeSession({
+      session: { ...session, status: "completed" },
+      keyWrapping: pairingKeyWrappingFor({
         userId,
         session,
         dekId: wallet.dekId,
         keyWrapping: request.keyWrapping,
       }),
-    )
-    if (!inserted) throw new PairingError("pairing_state_conflict")
-    await this.#store.saveSession({ ...session, status: "completed" })
+    })
+    if (!completed) throw new PairingError("pairing_state_conflict")
     return {
       completed: true,
       sessionId: request.sessionId,

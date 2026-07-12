@@ -8,6 +8,8 @@ export type PairingErrorCode =
   | "pairing_transcript_mismatch"
   | "pairing_credential_mismatch"
 
+export type PairingCryptoErrorCode = "pairing_dek_authentication_failed"
+
 const ERROR_MESSAGES: Record<PairingErrorCode, string> = {
   wallet_not_found: "Wallet was not found",
   credential_map_mismatch: "Credential does not belong to the authenticated wallet owner",
@@ -27,4 +29,18 @@ export class PairingError extends Error {
     super(ERROR_MESSAGES[code])
     this.code = code
   }
+}
+
+export class PairingCryptoError extends Error {
+  readonly name = "PairingCryptoError"
+  readonly code: PairingCryptoErrorCode
+
+  constructor(code: PairingCryptoErrorCode, options?: ErrorOptions) {
+    super(PAIRING_CRYPTO_ERROR_MESSAGES[code], options)
+    this.code = code
+  }
+}
+
+const PAIRING_CRYPTO_ERROR_MESSAGES: Record<PairingCryptoErrorCode, string> = {
+  pairing_dek_authentication_failed: "Pairing DEK authentication failed",
 }

@@ -1,8 +1,8 @@
-import type { Kysely } from "kysely"
+import type { Kysely, Transaction } from "kysely"
 import type { UserId } from "../../../../packages/protocol/src/ids.ts"
 import type { Database } from "../db/schema.ts"
 import { PostgresWebAuthnChallengesRepository } from "../repositories/postgres-webauthn-challenges-repository.ts"
-import { WalletKeyWrappingsRepository } from "../repositories/wallet-key-wrappings-repository.ts"
+import type { KeyWrappingWrite } from "../repositories/wallet-key-wrappings-repository.ts"
 import { WalletsRepository } from "../repositories/wallets-repository.ts"
 import { WebAuthnCredentialsRepository } from "../repositories/webauthn-credentials-repository.ts"
 import type { Clock } from "../time.ts"
@@ -41,13 +41,11 @@ class PostgresPairingStore implements PairingStore {
   readonly #database: Kysely<Database>
   readonly #wallets: WalletsRepository
   readonly #credentials: WebAuthnCredentialsRepository
-  readonly #wrappings: WalletKeyWrappingsRepository
 
   constructor(database: Kysely<Database>) {
     this.#database = database
     this.#wallets = new WalletsRepository(database)
     this.#credentials = new WebAuthnCredentialsRepository(database)
-    this.#wrappings = new WalletKeyWrappingsRepository(database)
   }
 
   findWallet: PairingStore["findWallet"] = (userId, walletId) =>
@@ -127,41 +125,45 @@ class PostgresPairingStore implements PairingStore {
     return mapPairingSessionRow(row, userId)
   }
 
-  async saveSession(session: StoredPairingSession): Promise<void> {
+  async saveSession(session: StoredPairingSession): Promise<boolean> {
     switch (session.status) {
       case "created":
-        await this.updateCreated(session)
-        return
+        return this.updateCreated(session)
       case "joined":
-        await this.updateJoined(session)
-        return
+        return this.updateJoined(session)
       case "approved":
-        await this.updateApproved(session)
-        return
+        return this.updateApproved(session)
       case "dek_transferred":
-        await this.updateTransferred(session)
-        return
+        return this.updateTransferred(session)
       case "completed":
-        await this.updateCompleted(session)
-        return
+        return this.updateCompletedIn(this.#database, session)
       default:
         return assertNever(session.status)
     }
   }
 
-  insertKeyWrapping: PairingStore["insertKeyWrapping"] = (input) => this.#wrappings.create(input)
+  completeSession: PairingStore["completeSession"] = (input) =>
+    this.#database.transaction().execute(async (transaction) => {
+      const updated = await this.updateCompletedIn(transaction, input.session)
+      if (!updated) return false
+      await insertCompletionKeyWrapping(transaction, input.keyWrapping)
+      return true
+    })
 
-  private async updateCreated(session: StoredPairingSession): Promise<void> {
-    await this.#database
+  private async updateCreated(session: StoredPairingSession): Promise<boolean> {
+    const updated = await this.#database
       .updateTable("device_pairing_sessions")
       .set({ status: "created" })
       .where("id", "=", session.id)
       .where("user_id", "=", session.userId)
-      .execute()
+      .where("status", "=", "created")
+      .returning("id")
+      .executeTakeFirst()
+    return updated !== undefined
   }
 
-  private async updateJoined(session: StoredPairingSession): Promise<void> {
-    await this.#database
+  private async updateJoined(session: StoredPairingSession): Promise<boolean> {
+    const updated = await this.#database
       .updateTable("device_pairing_sessions")
       .set({
         new_device_name: session.d2DeviceName,
@@ -172,21 +174,25 @@ class PostgresPairingStore implements PairingStore {
       .where("id", "=", session.id)
       .where("user_id", "=", session.userId)
       .where("status", "=", "created")
-      .execute()
+      .returning("id")
+      .executeTakeFirst()
+    return updated !== undefined
   }
 
-  private async updateApproved(session: StoredPairingSession): Promise<void> {
-    await this.#database
+  private async updateApproved(session: StoredPairingSession): Promise<boolean> {
+    const updated = await this.#database
       .updateTable("device_pairing_sessions")
       .set({ status: "approved", approved_at: new Date() })
       .where("id", "=", session.id)
       .where("user_id", "=", session.userId)
       .where("status", "=", "joined")
-      .execute()
+      .returning("id")
+      .executeTakeFirst()
+    return updated !== undefined
   }
 
-  private async updateTransferred(session: StoredPairingSession): Promise<void> {
-    await this.#database
+  private async updateTransferred(session: StoredPairingSession): Promise<boolean> {
+    const updated = await this.#database
       .updateTable("device_pairing_sessions")
       .set({
         new_device_credential_id: session.newCredentialId,
@@ -200,20 +206,56 @@ class PostgresPairingStore implements PairingStore {
       .where("id", "=", session.id)
       .where("user_id", "=", session.userId)
       .where("status", "=", "approved")
-      .execute()
+      .returning("id")
+      .executeTakeFirst()
+    return updated !== undefined
   }
 
-  private async updateCompleted(session: StoredPairingSession): Promise<void> {
-    await this.#database
+  private async updateCompletedIn(
+    database: Kysely<Database> | Transaction<Database>,
+    session: StoredPairingSession,
+  ): Promise<boolean> {
+    const updated = await database
       .updateTable("device_pairing_sessions")
       .set({ status: "completed", completed_at: new Date() })
       .where("id", "=", session.id)
       .where("user_id", "=", session.userId)
       .where("status", "=", "dek_transferred")
-      .execute()
+      .returning("id")
+      .executeTakeFirst()
+    return updated !== undefined
   }
 }
 
 function assertNever(value: never): never {
   throw new TypeError(`Unexpected pairing postgres state: ${JSON.stringify(value)}`)
+}
+
+async function insertCompletionKeyWrapping(
+  database: Kysely<Database> | Transaction<Database>,
+  input: KeyWrappingWrite,
+): Promise<void> {
+  await database
+    .insertInto("wallet_key_wrappings")
+    .values({
+      id: input.id,
+      user_id: input.userId,
+      wallet_id: input.walletId,
+      wallet_version: input.walletVersion,
+      credential_id: input.credentialId,
+      dek_id: input.dekId,
+      prf_input: input.prfInput,
+      prf_input_hash: input.prfInputHash,
+      kdf_alg: input.kdfAlg,
+      kdf_info: input.kdfInfo,
+      kdf_info_hash: input.kdfInfoHash,
+      wrapping_alg: input.wrappingAlg,
+      wrapping_version: input.wrappingVersion,
+      wrapped_dek: input.wrappedDek,
+      wrapped_dek_nonce: input.wrappedDekNonce,
+      wrapped_dek_aad_hash: input.wrappedDekAadHash,
+      active: true,
+      revoked_at: null,
+    })
+    .execute()
 }

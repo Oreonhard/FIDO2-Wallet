@@ -3,10 +3,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { WrappingVersionSchema } from "../../../../packages/protocol/src/ids.ts"
 import { DatabaseIdSchemas } from "../../src/db/ids.ts"
 import type { Database } from "../../src/db/schema.ts"
+import { PairingError } from "../../src/pairing/errors.ts"
+import { createPostgresPairingService } from "../../src/pairing/postgres.ts"
+import {
+  type PairingSessionsRequest,
+  PairingSessionsRequestSchema,
+} from "../../src/pairing/schema-types.ts"
 import { AuditEventsRepository } from "../../src/repositories/audit-events-repository.ts"
-import { DevicePairingSessionsRepository } from "../../src/repositories/device-pairing-sessions-repository.ts"
 import { WalletRecoveryWrappingsRepository } from "../../src/repositories/wallet-recovery-wrappings-repository.ts"
 import { WebAuthnCredentialsRepository } from "../../src/repositories/webauthn-credentials-repository.ts"
+import { FakeClock } from "../helpers/fake-clock.ts"
 import {
   createMigratedTestDatabase,
   type MigratedTestDatabase,
@@ -104,21 +110,15 @@ describe("recovery and pairing wallet ownership", () => {
   it("Given another user's wallet identifier When recovery, pairing, and audit access is attempted Then every repository denies it", async () => {
     // Given
     const recovery = new WalletRecoveryWrappingsRepository(database)
-    const pairing = new DevicePairingSessionsRepository(database)
+    const pairing = createPostgresPairingService({ database, clock: new FakeClock(0) })
     const audit = new AuditEventsRepository(database)
 
     // When
     const recoveryRead = await recovery.findActiveForWallet(BOB, WALLET)
-    const pairingCreate = await pairing.create({
-      id: PAIRING,
-      userId: BOB,
-      walletId: WALLET,
-      oldDeviceCredentialId: CREDENTIAL,
-      oldDeviceName: "Alice iPhone",
-      oldDeviceEphemeralPublicKey: HASH_32,
-      expiresAt: new Date(300_000),
-      createdAt: new Date(0),
-    })
+    const pairingCreateError = await pairing.create(BOB, WALLET, pairingRequest()).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
     const auditAppend = await audit.append({
       id: DatabaseIdSchemas.auditEvent.parse("audit_cross_user"),
       userId: BOB,
@@ -130,8 +130,39 @@ describe("recovery and pairing wallet ownership", () => {
 
     // Then
     expect(recoveryRead).toEqual([])
-    expect(pairingCreate).toBe(false)
+    expect(pairingCreateError).toBeInstanceOf(PairingError)
+    expect(pairingCreateError).toMatchObject({
+      code: "wallet_not_found",
+    })
     expect(auditAppend).toBe(false)
-    await expect(pairing.findById(BOB, WALLET, PAIRING)).resolves.toBeUndefined()
+    await expect(
+      database
+        .selectFrom("device_pairing_sessions")
+        .select("id")
+        .where("id", "=", PAIRING)
+        .executeTakeFirst(),
+    ).resolves.toBeUndefined()
   })
 })
+
+function pairingRequest(): PairingSessionsRequest {
+  return PairingSessionsRequestSchema.parse({
+    d1DeviceName: "Alice iPhone",
+    d1EphemeralPublicKey: HASH_32,
+    recentAssertion: {
+      challengeId: "challenge_pairing_owner",
+      credentialId: CREDENTIAL,
+      assertionResponse: {
+        id: "assertion-id",
+        rawId: "assertion-id",
+        type: "public-key",
+        response: {
+          clientDataJSON: "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0",
+          authenticatorData: "AQID",
+          signature: "BAUG",
+        },
+        clientExtensionResults: {},
+      },
+    },
+  })
+}

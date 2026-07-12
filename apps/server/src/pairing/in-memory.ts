@@ -82,13 +82,40 @@ class InMemoryPairingStore implements PairingStore {
     return session
   }
 
-  async saveSession(session: StoredPairingSession): Promise<void> {
+  async saveSession(session: StoredPairingSession): Promise<boolean> {
+    const current = this.#sessions.get(session.id)
+    if (current === undefined) return false
+    switch (session.status) {
+      case "created":
+        if (current.status !== "created") return false
+        break
+      case "joined":
+        if (current.status !== "created") return false
+        break
+      case "approved":
+        if (current.status !== "joined") return false
+        break
+      case "dek_transferred":
+        if (current.status !== "approved") return false
+        break
+      case "completed":
+        if (current.status !== "dek_transferred") return false
+        break
+      default:
+        return assertNever(session.status)
+    }
     this.#sessions.set(session.id, session)
+    return true
   }
 
-  async insertKeyWrapping(input: StoredPairingKeyWrapping): Promise<boolean> {
-    if (this.#keyWrappings.has(input.credentialId)) return false
-    this.#keyWrappings.set(input.credentialId, input)
+  async completeSession(input: {
+    readonly session: StoredPairingSession
+    readonly keyWrapping: StoredPairingKeyWrapping
+  }): Promise<boolean> {
+    if (this.#keyWrappings.has(input.keyWrapping.credentialId)) return false
+    const saved = await this.saveSession(input.session)
+    if (!saved) return false
+    this.#keyWrappings.set(input.keyWrapping.credentialId, input.keyWrapping)
     return true
   }
 
@@ -98,6 +125,10 @@ class InMemoryPairingStore implements PairingStore {
       keyWrappings: [...this.#keyWrappings.values()],
     }
   }
+}
+
+function assertNever(value: never): never {
+  throw new TypeError(`Unexpected in-memory pairing state: ${JSON.stringify(value)}`)
 }
 
 export function createInMemoryPairingService(options: {
