@@ -2,6 +2,7 @@ import { readFile, realpath } from "node:fs/promises"
 import { basename, isAbsolute, resolve } from "node:path"
 import process from "node:process"
 import { CliError } from "./phase-scope-errors.mjs"
+import { validateFinalGateRecord } from "./phase-scope-final-gate.mjs"
 import { parseTaskSegments, validateChangedFiles } from "./phase-scope-paths.mjs"
 
 export { CliError } from "./phase-scope-errors.mjs"
@@ -156,6 +157,7 @@ function assertEvent(event, line) {
 
 function classifyEvent(event, line) {
   if (event === "task-completed" || event === "remediation-completed") return event
+  if (event === "final-gate-completed") return "final-gate"
   if (NON_PRODUCT_COMPLETION_EVENTS.has(event)) return "non-product"
   if (event.includes("completed") && event !== "task-not-completed") {
     throw new CliError(`unsupported completion event at ledger line ${line}: ${event}`)
@@ -212,6 +214,7 @@ async function validateRecords(records, contract, options, workspaceRoot) {
       !contract.planIds.has(id)
     )
       throw new CliError(`out-of-plan task id in ledger line ${record.__line}: ${record.task}`)
+    if (eventKind === "final-gate") validateFinalGateRecord(record, taskSegments, contract.planIds)
     validateChangedFiles(record, eventKind, contract.roots, contract.forbiddenRoots)
     if (eventKind === "task-completed" && !completionIndex.has(id)) completionIndex.set(id, index)
   })
