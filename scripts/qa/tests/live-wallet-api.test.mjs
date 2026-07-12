@@ -5,9 +5,17 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { promisify } from "node:util"
+import {
+  collectMaterial,
+  decodedLength,
+  pureLoc,
+  readJson,
+  runNode,
+} from "./helpers/live-wallet-api-material.mjs"
 
 const execFileAsync = promisify(execFile)
 const LIVE_SCRIPT = "scripts/qa/live-wallet-api.sh"
+const LIFECYCLE_PAYLOAD_HELPER = "scripts/qa/lib/live-wallet-lifecycle-payloads.mjs"
 
 async function runLiveScript(args, env = {}) {
   try {
@@ -120,5 +128,145 @@ test("Given live assertion helper When sign count 2 is requested Then authentica
     assert.equal(authenticatorData.readUInt32BE(33), 2)
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("Given one-byte lifecycle placeholder When material guard runs Then it rejects before HTTP", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "live-wallet-api-placeholder-"))
+  try {
+    const body = join(dir, "placeholder.json")
+    const ledger = join(dir, "ledger.json")
+    await writeFile(
+      body,
+      `${JSON.stringify({
+        wrappedDEK: "AA",
+        wrappedDEKNonce: "AAAAAAAAAAAAAAAA",
+        wrappedDEKAad: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      })}\n`,
+    )
+
+    const result = await runNode([
+      LIFECYCLE_PAYLOAD_HELPER,
+      "assert-material",
+      "placeholder_fixture",
+      body,
+      ledger,
+    ])
+
+    assert.notEqual(result.exitCode, 0)
+    assert.match(result.output, /placeholder_fixture\.wrappedDEK/u)
+    assert.match(result.output, /decoded_length=1/u)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("Given lifecycle payload helpers When opaque material is generated Then it has realistic fixed lengths and fresh values", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "live-wallet-api-material-"))
+  try {
+    const recoveryOne = join(dir, "recovery-1.json")
+    const recoveryTwo = join(dir, "recovery-2.json")
+    const options = join(dir, "rotation-options.json")
+    const rotation = join(dir, "rotation-complete.json")
+    const joinResponse = join(dir, "join-response.json")
+    const transfer = join(dir, "pairing-transfer.json")
+
+    await execFileAsync("node", [LIFECYCLE_PAYLOAD_HELPER, "recovery-wrapping", recoveryOne])
+    await execFileAsync("node", [LIFECYCLE_PAYLOAD_HELPER, "recovery-wrapping", recoveryTwo])
+    const recovery = await readJson(recoveryOne)
+    await writeFile(
+      options,
+      `${JSON.stringify({
+        currentWalletVersion: 1,
+        walletId: "wallet_live_test",
+        activeCredentials: [{ id: "credential_primary" }],
+        recoveryWrappings: [recovery],
+      })}\n`,
+    )
+    await writeFile(
+      joinResponse,
+      `${JSON.stringify({
+        preRegistrationTranscript: {
+          sessionId: "pairing_session_test",
+          walletId: "wallet_live_test",
+          walletVersion: 1,
+          credentialId: "credential_primary",
+        },
+        preRegistrationTranscriptHash: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      })}\n`,
+    )
+    await execFileAsync("node", [LIFECYCLE_PAYLOAD_HELPER, "rotation-complete", options, rotation])
+    await execFileAsync("node", [
+      LIFECYCLE_PAYLOAD_HELPER,
+      "pairing-dek-transfer",
+      joinResponse,
+      "credential_target",
+      transfer,
+    ])
+
+    const payloads = [
+      await readJson(recoveryOne),
+      await readJson(recoveryTwo),
+      await readJson(rotation),
+      await readJson(transfer),
+    ]
+    const expectedLengths = new Map([
+      ["encryptedWalletBlob", 96],
+      ["encryptedBlobNonce", 12],
+      ["encryptedBlobAad", 32],
+      ["wrappedDEK", 48],
+      ["wrappedDEKNonce", 12],
+      ["wrappedDEKAad", 32],
+      ["kdfSalt", 32],
+      ["encryptedDekPayload", 48],
+      ["encryptedDekPayloadNonce", 12],
+      ["encryptedDekPayloadAad", 32],
+      ["encryptedDekPayloadHash", 32],
+    ])
+
+    for (const payload of payloads) {
+      for (const [path, value] of collectMaterial(payload)) {
+        const key = path.split(".").at(-1)
+        if (!expectedLengths.has(key)) continue
+        assert.equal(decodedLength(value), expectedLengths.get(key), `${path} decoded length`)
+      }
+    }
+
+    const recoveryAgain = await readJson(recoveryTwo)
+    const rotated = await readJson(rotation)
+    const transferred = await readJson(transfer)
+    const lifecycleCiphertexts = [
+      recovery.wrappedDEK,
+      recoveryAgain.wrappedDEK,
+      rotated.encryptedWalletBlob,
+      rotated.activeKeyWrappings[0].wrappedDEK,
+      transferred.encryptedDekPayload,
+    ]
+    assert.equal(new Set(lifecycleCiphertexts).size, lifecycleCiphertexts.length)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("Given live wallet shell entrypoints When pure LOC is measured Then entry and sourced helpers stay bounded", async () => {
+  const boundedFiles = [
+    LIVE_SCRIPT,
+    "scripts/qa/lib/live-wallet-flow.sh",
+    "scripts/qa/lib/live-wallet-lifecycle.sh",
+    "scripts/qa/lib/live-wallet-lifecycle-adversarial.sh",
+    "scripts/qa/lib/live-wallet-lifecycle-material.mjs",
+    "scripts/qa/lib/live-wallet-lifecycle-pairing.sh",
+    "scripts/qa/lib/live-wallet-lifecycle-pairing-payloads.mjs",
+    "scripts/qa/lib/live-wallet-lifecycle-payloads.sh",
+    "scripts/qa/lib/live-wallet-lifecycle-recovery.sh",
+    "scripts/qa/lib/live-wallet-lifecycle-rotation.sh",
+    "scripts/qa/lib/live-wallet-server.sh",
+    "scripts/qa/tests/helpers/live-wallet-api-material.mjs",
+    LIFECYCLE_PAYLOAD_HELPER,
+  ]
+
+  for (const file of boundedFiles) {
+    const source = await readFile(file, "utf8")
+    assert.ok(pureLoc(source) <= 250, `${file} exceeds 250 pure LOC`)
   }
 })

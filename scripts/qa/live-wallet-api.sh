@@ -18,6 +18,7 @@ HTTP_201=0
 HTTP_400=0
 HTTP_403=0
 HTTP_404=0
+HTTP_409=0
 ASSERTIONS=0
 FAILED=0
 INTERRUPTED=0
@@ -46,10 +47,16 @@ source "${HELPER_DIR}/wallet-complete-database.sh"
 source "${HELPER_DIR}/wallet-registration-lifecycle.sh"
 source "${HELPER_DIR}/live-wallet-server.sh"
 source "${HELPER_DIR}/live-wallet-flow.sh"
+source "${HELPER_DIR}/live-wallet-lifecycle-payloads.sh"
+source "${HELPER_DIR}/live-wallet-lifecycle-recovery.sh"
+source "${HELPER_DIR}/live-wallet-lifecycle-pairing.sh"
+source "${HELPER_DIR}/live-wallet-lifecycle-rotation.sh"
+source "${HELPER_DIR}/live-wallet-lifecycle-adversarial.sh"
+source "${HELPER_DIR}/live-wallet-lifecycle.sh"
 
 usage() {
   cat <<'USAGE'
-Usage: ./scripts/qa/live-wallet-api.sh --case create-unlock|unlock-options-no-blob --port PORT --evidence PATH
+Usage: ./scripts/qa/live-wallet-api.sh --case create-unlock|unlock-options-no-blob|lifecycle-happy|lifecycle-adversarial --port PORT --evidence PATH
 USAGE
 }
 
@@ -71,7 +78,7 @@ valid_port() {
 
 validate_args() {
   case "$CASE" in
-    create-unlock|unlock-options-no-blob) ;;
+    create-unlock|unlock-options-no-blob|lifecycle-happy|lifecycle-adversarial) ;;
     *) printf 'ERROR invalid --case\n' >&2; usage >&2; exit 2 ;;
   esac
   valid_port "$PORT" || { printf 'ERROR invalid --port\n' >&2; usage >&2; exit 2; }
@@ -85,6 +92,7 @@ init_live_evidence() {
   evidence_line "case=$CASE"
   evidence_line "port=$PORT"
   evidence_line "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  evidence_line "crypto_scope=opaque_lifecycle_storage_transition_only_not_client_crypto_validity"
 }
 
 finalize_result() {
@@ -114,6 +122,8 @@ main() {
   case "$CASE" in
     create-unlock) run_create_unlock || true ;;
     unlock-options-no-blob) run_options_no_blob || true ;;
+    lifecycle-happy) run_lifecycle_happy || true ;;
+    lifecycle-adversarial) run_lifecycle_adversarial || true ;;
   esac
   finalize_result
 }

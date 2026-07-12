@@ -5,6 +5,11 @@ cleanup() {
     evidence_line "INTERRUPTED signal_cleanup=started"
   fi
   if [ -n "$SERVER_PID" ]; then
+    if [ "$FAILED" -ne 0 ] && [ -n "$TMP_DIR" ] && [ -f "${TMP_DIR}/server.log" ]; then
+      evidence_line "server_log_on_failure<<LOG"
+      sed 's/dev_session_[A-Za-z0-9_-]*/[REDACTED:bearer]/g' "${TMP_DIR}/server.log" >> "$EVIDENCE" || true
+      evidence_line "LOG"
+    fi
     kill "$SERVER_PID" >/dev/null 2>&1 || true
     wait "$SERVER_PID" >/dev/null 2>&1 || true
     evidence_line "cleanup_server_pid=$SERVER_PID"
@@ -24,8 +29,11 @@ cleanup() {
   if valid_port "${PORT:-0}" && [ -z "$(lsof -ti :"$PORT" 2>/dev/null || true)" ]; then
     evidence_line "cleanup_port_${PORT}=empty"
   fi
-  evidence_line "HTTP_TOTAL=$HTTP_TOTAL HTTP_200=$HTTP_200 HTTP_201=$HTTP_201 HTTP_400=$HTTP_400 HTTP_403=$HTTP_403 HTTP_404=$HTTP_404"
+  evidence_line "HTTP_TOTAL=$HTTP_TOTAL HTTP_200=$HTTP_200 HTTP_201=$HTTP_201 HTTP_400=$HTTP_400 HTTP_403=$HTTP_403 HTTP_404=$HTTP_404 HTTP_409=${HTTP_409:-0}"
   evidence_line "ASSERTIONS_TOTAL=$ASSERTIONS"
+  if [ "$code" -eq 0 ] && [ "$FAILED" -eq 0 ] && [ "$INTERRUPTED" -eq 0 ]; then
+    evidence_line "APPROVED"
+  fi
   if [ "$INTERRUPTED" -eq 1 ]; then
     exit 130
   fi

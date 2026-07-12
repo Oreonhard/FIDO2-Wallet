@@ -10,8 +10,12 @@ start_live_server() {
     exec node --input-type=module <<'NODE'
 import { InMemoryAuthSessionProvider } from "./apps/server/src/auth/auth-session-provider.ts"
 import { createDatabase } from "./apps/server/src/db/database.ts"
+import { createPostgresPairingService } from "./apps/server/src/pairing/postgres.ts"
 import { createServer } from "./apps/server/src/server.ts"
 import { createServerLifecycle } from "./apps/server/src/server-lifecycle.ts"
+import { createPostgresCredentialRevokeService } from "./apps/server/src/services/credential-revoke-service.ts"
+import { createPostgresDekRotationService } from "./apps/server/src/services/dek-rotation-service.ts"
+import { createPostgresRecoveryWrappingService } from "./apps/server/src/services/recovery-postgres.ts"
 import { systemClock } from "./apps/server/src/time.ts"
 import { createPostgresWalletCompletionService } from "./apps/server/src/wallet-completion/postgres.ts"
 import { createPostgresWalletRegistrationService } from "./apps/server/src/wallet-registration/postgres.ts"
@@ -33,6 +37,10 @@ const app = createServer({
   walletRegistration: { service: createPostgresWalletRegistrationService({ database, clock: systemClock, rpConfig }) },
   walletCompletion: { service: createPostgresWalletCompletionService({ database, clock: systemClock, rpConfig }) },
   walletUnlock: { service: createPostgresWalletUnlockService({ database, clock: systemClock, rpConfig }) },
+  recovery: { service: createPostgresRecoveryWrappingService({ database, clock: systemClock, rpConfig }) },
+  pairing: { service: createPostgresPairingService({ database, clock: systemClock, rpConfig }) },
+  credentialRevoke: { service: createPostgresCredentialRevokeService({ database, clock: systemClock }) },
+  rotation: { service: createPostgresDekRotationService({ database, rpConfig }) },
   onClose: async () => database.destroy(),
 })
 const lifecycle = createServerLifecycle(app)

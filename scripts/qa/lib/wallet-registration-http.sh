@@ -6,6 +6,7 @@ record_status() {
     400) HTTP_400=$((HTTP_400 + 1)) ;;
     403) HTTP_403=$((HTTP_403 + 1)) ;;
     404) HTTP_404=$((HTTP_404 + 1)) ;;
+    409) HTTP_409=$((HTTP_409 + 1)) ;;
   esac
 }
 

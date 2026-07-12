@@ -1,6 +1,9 @@
 record_request_body() {
   local label="$1"
   local file="$2"
+  if [ -f "${HELPER_DIR}/live-wallet-lifecycle-payloads.mjs" ]; then
+    (cd "$ROOT" && node "${HELPER_DIR}/live-wallet-lifecycle-payloads.mjs" metadata "$label" "$file" >> "$EVIDENCE")
+  fi
   evidence_line "http_${label}_request_redacted<<JSON"
   redact_json_file "$file" >> "$EVIDENCE"
   evidence_line "JSON"
@@ -45,7 +48,8 @@ prepare_completed_wallet() {
   http_post "prf_self_test_verify" "/v1/wallets/${WALLET_ID}/prf-self-test/verify" "$LAST_TOKEN" "$verify_body"
   assert_status "prf_self_test_verify" "$LAST_STATUS" "200" || return 1
   complete_body="${TMP_DIR}/wallet-complete.json"
-  node "${HELPER_DIR}/wallet-complete-payloads.mjs" complete "$WALLET_ID" "$CREDENTIAL_ID" "$complete_body" "" "$prf_input"
+  lifecycle_payload wallet-complete "$WALLET_ID" "$CREDENTIAL_ID" "$prf_input" "$complete_body"
+  assert_lifecycle_material "wallet_complete" "$complete_body" || return 1
   record_request_body "wallet_complete" "$complete_body"
   http_post "wallet_complete" "/v1/wallets/${WALLET_ID}/complete" "$LAST_TOKEN" "$complete_body"
   assert_status "wallet_complete" "$LAST_STATUS" "200" || return 1

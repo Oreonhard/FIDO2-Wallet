@@ -6,14 +6,28 @@ redact_json_file() {
   node --input-type=module - "$1" <<'NODE'
 import { readFileSync } from "node:fs"
 const forbidden = new Set([
-  "prfOutput",
+  "accessToken",
+  "d1EphemeralPublicKey",
+  "d2EphemeralPublicKey",
+  "encryptedBlobAad",
+  "encryptedBlobNonce",
+  "encryptedDekPayload",
+  "encryptedDekPayloadAad",
+  "encryptedDekPayloadHash",
+  "encryptedDekPayloadNonce",
+  "encryptedWalletBlob",
+  "kdfSalt",
   "kek",
+  "prfInput",
+  "prfOutput",
+  "recoverySecret",
+  "seed",
+  "token",
   "walletDEK",
   "walletPlaintext",
-  "seed",
-  "recoverySecret",
-  "token",
-  "accessToken",
+  "wrappedDEK",
+  "wrappedDEKAad",
+  "wrappedDEKNonce",
 ])
 function redact(value) {
   if (value === null || typeof value !== "object") return value
