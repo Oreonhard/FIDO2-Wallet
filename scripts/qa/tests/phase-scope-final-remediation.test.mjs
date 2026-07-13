@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -83,6 +83,45 @@ function approvedLedgerRecordCount(output) {
   assert.ok(count > 0, output)
   return count
 }
+
+test("Given a fresh evidence path When phase scope approves Then the same run records RESULT=PASS and APPROVED", async () => {
+  const root = await mkdtemp(join(tmpdir(), "phase-scope-evidence-contract-"))
+  const plan = join(root, "fixture-phase-06-plan.md")
+  const ledger = join(root, "ledger.jsonl")
+  const evidence = join(root, "phase-06-scope.md")
+
+  try {
+    await writeFile(plan, "- [ ] P06-F4. Scope fidelity `scripts/qa`\n")
+    await writeFile(
+      ledger,
+      `${JSON.stringify({
+        event: "task-completed",
+        plan,
+        task: "P06-F4",
+        changed_files: [],
+      })}\n`,
+    )
+
+    const result = await runScope([
+      "scripts/qa/assert-phase-scope.mjs",
+      "--phase-plan",
+      plan,
+      "--ledger",
+      ledger,
+      "--evidence",
+      evidence,
+    ])
+
+    assert.equal(result.exitCode, 0, result.output)
+    assert.match(result.output, /APPROVED phase scope \(1 ledger records\)/u)
+
+    const text = await readFile(evidence, "utf8")
+    assert.match(text, /^RESULT=PASS$/mu)
+    assert.match(text, /^APPROVED$/mu)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test("Given current Phase 05 final-gate ledger rows When exact P05-F1 and P05-F4 gates run Then they remain non-product and pass", async () => {
   const cases = [
@@ -209,8 +248,50 @@ test("Given auxiliary review metadata without changed files When Phase 02 is sel
   const result = await runPhaseScopeFixture(({ phase02Plan }) => [
     { event: "review-note", plan: phase02Plan, task: "wave1/scope-check" },
     { event: "verification-note", plan: phase02Plan, task: "wave1/qa-check" },
+    { event: "AdversarialVerify", plan: phase02Plan, task: "3" },
   ])
 
   assert.equal(result.exitCode, 0, result.output)
-  assert.match(result.output, /APPROVED phase scope \(2 ledger records\)/u)
+  assert.match(result.output, /APPROVED phase scope \(3 ledger records\)/u)
+})
+
+test("Given historical ledger event names When Phase 02 is selected Then only known compatibility events are accepted", async (t) => {
+  await t.test("DoneClaim missing changed_files is rejected like task-completed", async () => {
+    const result = await runPhaseScopeFixture(({ phase02Plan }) => [
+      { event: "DoneClaim", plan: phase02Plan, task: "3" },
+    ])
+
+    assert.equal(result.exitCode, 2, result.output)
+    assert.match(result.output, /task-completed requires changed_files array/u)
+    assert.doesNotMatch(result.output, /APPROVED/u)
+  })
+
+  await t.test("DoneClaim with changed_files remains a historical task completion", async () => {
+    const result = await runPhaseScopeFixture(({ phase02Plan }) => [
+      { event: "DoneClaim", plan: phase02Plan, task: "3", changed_files: ["phase2/allowed"] },
+    ])
+
+    assert.equal(result.exitCode, 0, result.output)
+    assert.match(result.output, /APPROVED phase scope \(1 ledger records\)/u)
+  })
+
+  await t.test("DoneClaim changed_files still obey the contract", async () => {
+    const result = await runPhaseScopeFixture(({ phase02Plan }) => [
+      { event: "DoneClaim", plan: phase02Plan, task: "3", changed_files: ["outside/file"] },
+    ])
+
+    assert.equal(result.exitCode, 2, result.output)
+    assert.match(result.output, /out-of-contract changed_files path/u)
+    assert.doesNotMatch(result.output, /APPROVED/u)
+  })
+
+  await t.test("AdversarialVerify changed_files still obey the contract", async () => {
+    const result = await runPhaseScopeFixture(({ phase02Plan }) => [
+      { event: "AdversarialVerify", plan: phase02Plan, task: "3", changed_files: ["outside/file"] },
+    ])
+
+    assert.equal(result.exitCode, 2, result.output)
+    assert.match(result.output, /out-of-contract changed_files path/u)
+    assert.doesNotMatch(result.output, /APPROVED/u)
+  })
 })

@@ -1,0 +1,16 @@
+{
+  "case": "todo18-api-prf-output-leak",
+  "endpoint": "registrationVerify.response",
+  "response": {
+    "registered": true,
+    "credentialId": "cred_fixture",
+    "clientExtensionResults": {
+      "prf": {
+        "results": {
+          "first": "FORBIDDEN_FIXTURE_PRF_RESULT"
+        }
+      }
+    },
+    "prfOutput": "FORBIDDEN_FIXTURE_SENTINEL"
+  }
+}

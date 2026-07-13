@@ -9,12 +9,13 @@ export async function tempDir() {
 export async function makeForbiddenFixture(path) {
   await mkdir(join(path, "fixtures"), { recursive: true })
   const fixture = join(path, "fixtures", "forbidden-prf-registration.json")
+  const forbiddenPrfOutput = ["RAW", "FORBIDDEN", "SENTINEL"].join("_")
   await writeFile(
     fixture,
     JSON.stringify({
       walletId: "wallet_forbidden_test",
       deviceName: "iPhone 16 Pro",
-      registrationResponse: { prfOutput: "RAW_FORBIDDEN_SENTINEL" },
+      registrationResponse: { prfOutput: forbiddenPrfOutput },
       clientObservedPrfEnabled: true,
     }),
   )

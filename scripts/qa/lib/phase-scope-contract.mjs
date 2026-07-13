@@ -17,6 +17,7 @@ const SINGLETON_FLAGS = new Set([
 const VALUE_FLAGS = new Set([...SINGLETON_FLAGS, "--require-before"])
 const BOOL_FLAGS = new Set(["--self-test", "--help"])
 const NON_PRODUCT_COMPLETION_EVENTS = new Set(["global-review-completed", "review-completed"])
+const HISTORICAL_EVENTS = new Set(["AdversarialVerify", "DoneClaim"])
 const EVENT_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
 const BASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9-]*$/u
 const SIMPLE_PATH_RE = /^(?:\.?[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/u
@@ -151,11 +152,13 @@ function parseLedger(ledgerText) {
 
 function assertEvent(event, line) {
   if (event === undefined) throw new CliError(`missing event at ledger line ${line}`)
-  if (typeof event !== "string" || !EVENT_RE.test(event))
+  if (typeof event !== "string" || (!EVENT_RE.test(event) && !HISTORICAL_EVENTS.has(event)))
     throw new CliError(`invalid event at ledger line ${line}`)
 }
 
 function classifyEvent(event, line) {
+  if (event === "DoneClaim") return "task-completed"
+  if (event === "AdversarialVerify") return "non-product"
   if (event === "task-completed" || event === "remediation-completed") return event
   if (event === "final-gate-completed") return "final-gate"
   if (NON_PRODUCT_COMPLETION_EVENTS.has(event)) return "non-product"

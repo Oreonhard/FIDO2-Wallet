@@ -25,7 +25,7 @@ async function main() {
     await mkdir(dirname(options.evidence), { recursive: true })
     await appendFile(
       options.evidence,
-      `assert-phase-scope\nplan_ids=${[...result.planIds].join(",")}\nledger_records=${result.records.length}\nAPPROVED\n`,
+      `assert-phase-scope\nplan_ids=${[...result.planIds].join(",")}\nledger_records=${result.records.length}\nRESULT=PASS\nAPPROVED\n`,
     )
   }
   process.stdout.write(`APPROVED phase scope (${result.records.length} ledger records)\n`)
