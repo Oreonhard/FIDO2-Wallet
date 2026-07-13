@@ -1,0 +1,23 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": ["9TKT2BJHQF.com.raonsecure.prfwallet"],
+        "components": [
+          {
+            "/": "/wallet/*",
+            "comment": "Wallet lifecycle links for the PRF native app."
+          },
+          {
+            "/": "/webauthn/*",
+            "comment": "WebAuthn challenge links for the PRF native app."
+          }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["9TKT2BJHQF.com.raonsecure.prfwallet"]
+  }
+}

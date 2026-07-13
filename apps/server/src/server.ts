@@ -5,6 +5,7 @@ import {
   requireAuthSession,
 } from "./auth/auth-session-middleware.ts"
 import type { AuthSessionProvider, DevAuthSessionIssuer } from "./auth/auth-session-provider.ts"
+import { registerDomainBindingRoutes } from "./domain-binding-routes.ts"
 import { createInMemoryPairingService } from "./pairing/in-memory.ts"
 import { registerPairingRoutes } from "./pairing/routes.ts"
 import type { PairingService } from "./pairing/service.ts"
@@ -90,6 +91,7 @@ export function createServer(options: {
   const defaultWallet = createDefaultWalletServices(options.clock)
   installAuthSessionRequestDecoration(app)
   app.setNotFoundHandler((_request, reply) => reply.code(404).send(NOT_FOUND_RESPONSE))
+  registerDomainBindingRoutes(app)
   if (options.devSessionIssuer !== undefined) {
     registerDevSessionsRoute(app, {
       mode: options.mode,
