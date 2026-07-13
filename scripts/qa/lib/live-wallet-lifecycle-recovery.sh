@@ -2,7 +2,7 @@ run_recovery_lifecycle() {
   local recovery_body recovery_options_body recovery_state recovery_registration recovery_complete_body
   local recovered_credential_id quoted_wallet
   recovery_body="${TMP_DIR}/recovery-wrapping.json"
-  lifecycle_payload recovery-wrapping "$recovery_body"
+  lifecycle_payload recovery-wrapping "$WALLET_ID" "$recovery_body"
   assert_lifecycle_material "recovery_wrapping" "$recovery_body" || return 1
   record_request_body "recovery_wrapping" "$recovery_body"
   http_post "recovery_wrapping" "/v1/wallets/${WALLET_ID}/recovery/wrappings" "$LAST_TOKEN" "$recovery_body"

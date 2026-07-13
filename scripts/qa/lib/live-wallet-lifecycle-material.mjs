@@ -12,7 +12,7 @@ const specs = new Map(
     encryptedDekPayloadHash: [32],
     encryptedDekPayloadNonce: [12, true],
     encryptedWalletBlob: [96, true],
-    kdfSalt: [32, true],
+    kdfSalt: [32],
     prfInput: [32],
     wrappedDEK: [48, true],
     wrappedDEKAad: [32],

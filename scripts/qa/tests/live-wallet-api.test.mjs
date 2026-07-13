@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -15,7 +15,8 @@ import {
 
 const execFileAsync = promisify(execFile)
 const LIVE_SCRIPT = "scripts/qa/live-wallet-api.sh"
-const LIFECYCLE_PAYLOAD_HELPER = "scripts/qa/lib/live-wallet-lifecycle-payloads.mjs"
+const HELPER = "scripts/qa/lib/live-wallet-lifecycle-payloads.mjs"
+process.env.NODE_OPTIONS = "--experimental-strip-types"
 
 async function runLiveScript(args, env = {}) {
   try {
@@ -93,7 +94,6 @@ test("Given unavailable container runtime When live wallet API setup starts Then
 test("Given live assertion helper When sign count 2 is requested Then authenticatorData encodes counter 2", async () => {
   const dir = await mkdtemp(join(tmpdir(), "live-wallet-api-test-"))
   try {
-    await mkdir(dir, { recursive: true })
     const statePath = join(dir, "state.json")
     const outputPath = join(dir, "assertion.json")
     await writeFile(
@@ -145,13 +145,7 @@ test("Given one-byte lifecycle placeholder When material guard runs Then it reje
       })}\n`,
     )
 
-    const result = await runNode([
-      LIFECYCLE_PAYLOAD_HELPER,
-      "assert-material",
-      "placeholder_fixture",
-      body,
-      ledger,
-    ])
+    const result = await runNode([HELPER, "assert-material", "placeholder_fixture", body, ledger])
 
     assert.notEqual(result.exitCode, 0)
     assert.match(result.output, /placeholder_fixture\.wrappedDEK/u)
@@ -171,8 +165,8 @@ test("Given lifecycle payload helpers When opaque material is generated Then it 
     const joinResponse = join(dir, "join-response.json")
     const transfer = join(dir, "pairing-transfer.json")
 
-    await execFileAsync("node", [LIFECYCLE_PAYLOAD_HELPER, "recovery-wrapping", recoveryOne])
-    await execFileAsync("node", [LIFECYCLE_PAYLOAD_HELPER, "recovery-wrapping", recoveryTwo])
+    await execFileAsync("node", [HELPER, "recovery-wrapping", "wallet_live_test", recoveryOne])
+    await execFileAsync("node", [HELPER, "recovery-wrapping", "wallet_live_test", recoveryTwo])
     const recovery = await readJson(recoveryOne)
     await writeFile(
       options,
@@ -195,9 +189,9 @@ test("Given lifecycle payload helpers When opaque material is generated Then it 
         preRegistrationTranscriptHash: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
       })}\n`,
     )
-    await execFileAsync("node", [LIFECYCLE_PAYLOAD_HELPER, "rotation-complete", options, rotation])
+    await execFileAsync("node", [HELPER, "rotation-complete", options, rotation])
     await execFileAsync("node", [
-      LIFECYCLE_PAYLOAD_HELPER,
+      HELPER,
       "pairing-dek-transfer",
       joinResponse,
       "credential_target",
@@ -262,7 +256,7 @@ test("Given live wallet shell entrypoints When pure LOC is measured Then entry a
     "scripts/qa/lib/live-wallet-lifecycle-rotation.sh",
     "scripts/qa/lib/live-wallet-server.sh",
     "scripts/qa/tests/helpers/live-wallet-api-material.mjs",
-    LIFECYCLE_PAYLOAD_HELPER,
+    HELPER,
   ]
 
   for (const file of boundedFiles) {

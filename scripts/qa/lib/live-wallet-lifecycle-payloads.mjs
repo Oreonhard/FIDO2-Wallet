@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { expectedPrfInput } from "../../../apps/server/src/wallet-completion/material.ts"
 import {
   createDekWrappingAad,
+  createRecoveryKekMetadata,
   createRecoveryWrappingAad,
   createWalletBlobAad,
   encodeBytesToBase64Url,
@@ -93,21 +94,26 @@ function keyWrapping({ walletId, credentialId, dekId, wrappingVersion, prfInput:
   }
 }
 
-function recoveryWrapping(output) {
-  writeJson(output, {
+function recoveryKekMetadata(walletId, wrappingVersion) {
+  return createRecoveryKekMetadata({ rpId: RP_ID, userId: USER_ID, walletId, wrappingVersion })
+}
+
+function recoveryWrapping(walletId, output) {
+  const metadata = recoveryKekMetadata(walletId, 1)
+  const wrapping = {
     recoveryKeyId: "recovery_key_todo8",
     recoveryMethodType: "random_code",
     walletVersion: 1,
     dekId: DEK_ID,
     kdfAlg: "HKDF-SHA256",
-    kdfSalt: opaque(32),
-    kdfInfo: "wallet-recovery-kek:v1",
+    kdfSalt: metadata.kdfSalt,
+    kdfInfo: metadata.kdfInfo,
     wrappingAlg: "AES-GCM-256",
     wrappingVersion: 1,
     wrappedDEK: opaque(48),
     wrappedDEKNonce: opaque(12),
-    wrappedDEKAad: opaque(32),
-  })
+  }
+  writeJson(output, { ...wrapping, wrappedDEKAad: recoveryWrappingAad(wrapping, walletId) })
 }
 
 function walletComplete(walletId, credentialId, prfInput, output) {
@@ -150,11 +156,13 @@ function recoveryComplete(registrationPath, walletId, credentialId, output) {
 }
 
 function rotateRecoveryWrapping(wrapping, walletVersion, walletId) {
+  const metadata = recoveryKekMetadata(walletId, wrapping.wrappingVersion)
   const rotated = {
     ...wrapping,
     walletVersion,
     dekId: ROTATED_DEK_ID,
-    kdfSalt: opaque(32),
+    kdfSalt: metadata.kdfSalt,
+    kdfInfo: metadata.kdfInfo,
     wrappingVersion: 1,
     wrappedDEK: opaque(48),
     wrappedDEKNonce: opaque(12),
@@ -166,8 +174,7 @@ function rotateRecoveryWrapping(wrapping, walletVersion, walletId) {
 }
 
 function recoveryWrappingAad(wrapping, walletId) {
-  const kdfInfoHash = sha256Base64UrlBytes(Buffer.from(wrapping.kdfInfo, "utf8"))
-  const kdfSaltHash = sha256Base64UrlBytes(Buffer.from(wrapping.kdfSalt, "base64url"))
+  const metadata = recoveryKekMetadata(walletId, wrapping.wrappingVersion)
   return encodeBytesToBase64Url(
     createRecoveryWrappingAad({
       purpose: "wallet-recovery-dek-wrap",
@@ -180,8 +187,8 @@ function recoveryWrappingAad(wrapping, walletId) {
       wrapping_version: wrapping.wrappingVersion,
       wrapping_alg: wrapping.wrappingAlg,
       kdf_alg: wrapping.kdfAlg,
-      kdf_salt_hash: kdfSaltHash,
-      kdf_info_hash: kdfInfoHash,
+      kdf_salt_hash: metadata.kdfSalt,
+      kdf_info_hash: metadata.kdfInfoHash,
       dek_id: wrapping.dekId,
     }).hash,
   )
@@ -245,7 +252,7 @@ switch (command) {
     recoveryComplete(args[0], args[1], args[2], args[3])
     break
   case "recovery-wrapping":
-    recoveryWrapping(args[0])
+    recoveryWrapping(args[0], args[1])
     break
   case "rotation-complete":
     rotationComplete(args[0], args[1])
