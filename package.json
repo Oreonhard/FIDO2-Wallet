@@ -21,6 +21,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.base.json",
     "lint": "biome check package.json apps/server/package.json packages/protocol/package.json tsconfig.base.json biome.json scripts/qa packages/protocol/src packages/protocol/test packages/protocol/scripts",
     "build": "tsc --noEmit -p tsconfig.base.json",
+    "docs:check": "node scripts/qa/assert-doc-claims.mjs",
     "qa:security": "node scripts/qa/phase-gate.mjs --gate security",
     "qa:live": "node scripts/qa/phase-gate.mjs --gate live",
     "qa:doctor": "node scripts/qa/doctor.mjs"

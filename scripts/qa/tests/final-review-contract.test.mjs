@@ -1,102 +1,26 @@
 import assert from "node:assert/strict"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { access, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { test } from "node:test"
 import { ReviewError, readContract, sha256 } from "../final-review-contract.mjs"
 import {
-  CLASS_COMMANDS,
   CLASSES,
-  GENERATED_BY,
-  SCHEMA_VERSION,
+  receipt,
+  rejectReason,
+  runFinalReview,
   validateManualQaReceipt,
-} from "../lib/manual-qa-manifest.mjs"
+  validRecords,
+  withRoot,
+  writeEvidence,
+} from "./helpers/final-review-contract-fixtures.mjs"
 
-const c = (id, argv, marker, result = "PASS", exit = 0) => ({ id, argv, marker, result, exit })
-// biome-ignore format: compact fixture table keeps this focused test file under the LOC ceiling.
-const COMMANDS = [
-  c("secret-scan", ["./scripts/qa/secret-scan.sh", "--evidence"], "SECRET_SCAN_OK"),
-  c("assert-no-prf-output-api", ["node", "./scripts/qa/assert-no-prf-output-api.mjs"], "PRF_OUTPUT_API_OK"),
-  c("db-only-attacker", ["./scripts/qa/db-only-attacker.sh", "--evidence"], "DB_ONLY_ATTACKER_OK"),
-  c("final-review-self-test", ["node", "scripts/qa/final-review.mjs", "--self-test"], "FINAL_REVIEW_SELF_TEST_OK"),
-  c("injected-secret-negative", ["./scripts/qa/secret-scan.sh", "--evidence"], "SECRET_SCAN_REJECTED", "REJECTED", 1),
-]
-
-async function withRoot(action) {
-  const root = await mkdtemp(path.join(tmpdir(), "final-review-contract-"))
+async function missing(file) {
   try {
-    return await action(root)
-  } finally {
-    await rm(root, { recursive: true, force: true })
+    await access(file)
+    return false
+  } catch {
+    return true
   }
-}
-
-async function writeEvidence(root, id, marker, result) {
-  const file = path.join(root, `${id}.txt`)
-  const body = `# ${id}\nmarker=${marker}\nunique=${id}\nRESULT=${result}\n`
-  await writeFile(file, body)
-  return { file, digest: sha256(body) }
-}
-
-async function validRecords(root) {
-  const records = []
-  for (const command of COMMANDS) {
-    const { file, digest } = await writeEvidence(root, command.id, command.marker, command.result)
-    const argv = command.argv.at(-1) === "--evidence" ? [...command.argv, file] : command.argv
-    const isNegative = command.id === "injected-secret-negative"
-    const stderr = isNegative ? `${command.marker} findings=1` : ""
-    const stdout = isNegative ? "" : `${command.marker} ok`
-    records.push({
-      id: command.id,
-      argv,
-      env: isNegative ? { ULW_INJECT_FORBIDDEN_SECRET: "1" } : {},
-      expected_exit: command.exit === 0 ? "zero" : "nonzero",
-      expected_result: command.result,
-      result: command.result,
-      evidence_result: command.result,
-      exit_code: command.exit,
-      stdout,
-      stderr,
-      stdout_sha256: sha256(stdout),
-      stderr_sha256: sha256(stderr),
-      evidence: file,
-      evidence_sha256: digest,
-    })
-  }
-  return records
-}
-
-function receipt(records, classes = [...CLASSES], fields = {}) {
-  const generatedBy = fields.generatedBy === undefined ? GENERATED_BY : fields.generatedBy
-  const schema = fields.schema === undefined ? SCHEMA_VERSION : fields.schema
-  const byId = new Map(records.map((record) => [record.id, record]))
-  const classLines = classes.map((name) => {
-    const command = byId.get(CLASS_COMMANDS[name] ?? "final-review-self-test") ?? records[0]
-    return `class=${JSON.stringify({ name, result: "PASS", command_id: command.id, evidence_sha256: command.evidence_sha256 })}`
-  })
-  return [
-    "# Todo18 security QA structured receipt",
-    generatedBy === null ? "" : `generated_by=${generatedBy}`,
-    schema === null ? "" : `schema_version=${schema}`,
-    ...records.map((record) => `command=${JSON.stringify(record)}`),
-    ...classLines,
-    "RESULT=PASS",
-    "",
-  ]
-    .filter((line) => line !== "")
-    .join("\n")
-}
-
-async function rejectReason(root, mutate, reason) {
-  const records = await validRecords(root)
-  const input = await mutate(records)
-  await assert.rejects(
-    () => validateManualQaReceipt(input, root),
-    (error) => {
-      assert.equal(error instanceof ReviewError && error.message, reason)
-      return true
-    },
-  )
 }
 
 test("Given result-control lines When readContract parses them Then only exact PASS or REJECTED is accepted", async () => {
@@ -115,6 +39,28 @@ test("Given result-control lines When readContract parses them Then only exact P
       if (accepted) assert.equal((await readContract(file)).result, "PASS")
       else await assert.rejects(readContract(file), ReviewError)
     }
+  })
+})
+
+test("Given all lane with invalid manual QA When final review runs Then it rejects before code-security artifacts", async () => {
+  await withRoot(async (root) => {
+    const evidence = path.join(root, "review.md")
+    await writeFile(path.join(root, "task-17-platform-smoke.txt"), "RESULT=PASS\n")
+    await writeFile(path.join(root, "task-18-security-qa.txt"), "RESULT=PASS\n")
+    await writeFile(path.join(root, "task-19-live-api.txt"), "RESULT=PASS\n")
+    await writeFile(path.join(root, "task-20-docs.txt"), "RESULT=PASS\n")
+
+    const result = await runFinalReview(["--lane", "all", "--root", root, "--evidence", evidence])
+    const contract = await readContract(evidence)
+
+    assert.equal(result.exitCode, 1, result.output)
+    assert.equal(contract.result, "REJECTED")
+    assert.match(
+      await import("node:fs/promises").then(({ readFile }) => readFile(evidence, "utf8")),
+      /manual_qa_generated_by_missing/u,
+    )
+    assert.equal(await missing(path.join(root, "final-review-all-secret-scan.txt")), true)
+    assert.equal(await missing(path.join(root, "final-review-all-db-only-attacker.txt")), true)
   })
 })
 

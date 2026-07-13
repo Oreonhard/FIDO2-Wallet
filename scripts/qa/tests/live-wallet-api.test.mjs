@@ -1,16 +1,20 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { promisify } from "node:util"
+import { readContract } from "../final-review-contract.mjs"
 import {
+  BOUNDED_LIVE_WALLET_FILES,
   collectMaterial,
   decodedLength,
+  installLiveWalletSupportedSeam,
   pureLoc,
   readJson,
   runNode,
+  runShellScript,
 } from "./helpers/live-wallet-api-material.mjs"
 
 const execFileAsync = promisify(execFile)
@@ -18,29 +22,7 @@ const LIVE_SCRIPT = "scripts/qa/live-wallet-api.sh"
 const HELPER = "scripts/qa/lib/live-wallet-lifecycle-payloads.mjs"
 process.env.NODE_OPTIONS = "--experimental-strip-types"
 
-async function runLiveScript(args, env = {}) {
-  try {
-    const result = await execFileAsync("bash", [LIVE_SCRIPT, ...args], {
-      env: { ...process.env, ...env },
-      timeout: 5_000,
-    })
-    return { exitCode: 0, output: `${result.stdout}${result.stderr}` }
-  } catch (error) {
-    if (
-      error &&
-      typeof error === "object" &&
-      "code" in error &&
-      "stdout" in error &&
-      "stderr" in error
-    ) {
-      return {
-        exitCode: typeof error.code === "number" ? error.code : 1,
-        output: `${error.stdout}${error.stderr}`,
-      }
-    }
-    throw error
-  }
-}
+const runLiveScript = (args, env = {}) => runShellScript(LIVE_SCRIPT, args, env, 10_000)
 
 test("Given help flag When live wallet API runs Then usage exits cleanly", async () => {
   const result = await runLiveScript(["--help"])
@@ -87,6 +69,32 @@ test("Given unavailable container runtime When live wallet API setup starts Then
     assert.match(evidence, /cleanup_port_43187=empty/u)
     assert.match(evidence, /HTTP_TOTAL=/u)
     assert.doesNotMatch(`${result.output}\n${evidence}`, /APPROVED/u)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("Given supported live wallet seam When script succeeds Then emitted evidence satisfies strict PASS contract", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "live-wallet-api-supported-"))
+  try {
+    const bin = join(dir, "bin")
+    const evidence = join(dir, "evidence.txt")
+    const pnpm = await execFileAsync("bash", ["-lc", "command -v pnpm"])
+    await mkdir(bin, { recursive: true })
+    const result = await runLiveScript(
+      ["--case", "create-unlock", "--port", "43188", "--evidence", evidence],
+      await installLiveWalletSupportedSeam(bin, pnpm.stdout.trim()),
+    )
+    const contract = await readContract(evidence)
+    const emitted = await readFile(evidence, "utf8")
+
+    assert.equal(result.exitCode, 0, result.output)
+    assert.match(result.output, /APPROVED case=create-unlock/u)
+    assert.equal(contract.result, "PASS")
+    assert.match(emitted, /^RESULT=PASS$/mu)
+    assert.doesNotMatch(emitted, /^RESULT=APPROVED$/mu)
+    assert.match(emitted, /ASSERT_OK unlock_verify_selected_blob_and_wrapping_returned/u)
+    assert.match(emitted, /HTTP_TOTAL=/u)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -244,24 +252,7 @@ test("Given lifecycle payload helpers When opaque material is generated Then it 
 })
 
 test("Given live wallet shell entrypoints When pure LOC is measured Then entry and sourced helpers stay bounded", async () => {
-  const boundedFiles = [
-    LIVE_SCRIPT,
-    "scripts/qa/lib/live-wallet-flow.sh",
-    "scripts/qa/lib/live-wallet-lifecycle.sh",
-    "scripts/qa/lib/live-wallet-lifecycle-adversarial.sh",
-    "scripts/qa/lib/live-wallet-lifecycle-material.mjs",
-    "scripts/qa/lib/live-wallet-lifecycle-pairing.sh",
-    "scripts/qa/lib/live-wallet-lifecycle-pairing-payloads.mjs",
-    "scripts/qa/lib/live-wallet-lifecycle-payloads.sh",
-    "scripts/qa/lib/live-wallet-lifecycle-recovery.sh",
-    "scripts/qa/lib/live-wallet-lifecycle-revoked.sh",
-    "scripts/qa/lib/live-wallet-lifecycle-rotation.sh",
-    "scripts/qa/lib/live-wallet-server.sh",
-    "scripts/qa/tests/helpers/live-wallet-api-material.mjs",
-    HELPER,
-  ]
-
-  for (const file of boundedFiles) {
+  for (const file of BOUNDED_LIVE_WALLET_FILES) {
     const source = await readFile(file, "utf8")
     assert.ok(pureLoc(source) <= 250, `${file} exceeds 250 pure LOC`)
   }

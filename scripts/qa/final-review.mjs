@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import process from "node:process"
 import { ReviewError, readContract, sha256 } from "./final-review-contract.mjs"
+import { selfTest } from "./lib/final-review-self-test.mjs"
 import { validateManualQaReceipt } from "./lib/manual-qa-manifest.mjs"
 import { runTrustedManualQaReceipt } from "./lib/manual-qa-runner.mjs"
 
@@ -63,8 +63,11 @@ function requireCommand(record, marker) {
   return `command_pass command=${record.command} stdout_sha256=${sha256(record.stdout)}`
 }
 async function codeSecurity(options) {
-  const secretEvidence = path.join(options.root, "task-18-secret-scan.txt")
-  const dbEvidence = path.join(options.root, "task-18-db-only-attacker.txt")
+  const secretEvidence = path.join(
+    options.root,
+    options.secretEvidence ?? "task-18-secret-scan.txt",
+  )
+  const dbEvidence = path.join(options.root, options.dbEvidence ?? "task-18-db-only-attacker.txt")
   const commands = [
     runCommand("./scripts/qa/secret-scan.sh", ["--evidence", secretEvidence]),
     runCommand("node", ["./scripts/qa/assert-no-prf-output-api.mjs"]),
@@ -77,7 +80,10 @@ async function codeSecurity(options) {
     requireCommand(commands[2], "DB_ONLY_ATTACKER_OK"),
     await requirePass(dbEvidence),
   ]
-  const negativeEvidence = path.join(options.root, "final-review-secret-negative.txt")
+  const negativeEvidence = path.join(
+    options.root,
+    options.negativeEvidence ?? "final-review-secret-negative.txt",
+  )
   const negative = runCommand("./scripts/qa/secret-scan.sh", ["--evidence", negativeEvidence], {
     ULW_INJECT_FORBIDDEN_SECRET: "1",
   })
@@ -133,7 +139,7 @@ async function scopeFidelity(options) {
   ]
 }
 async function runLane(lane, options) {
-  const lanes = ["plan-compliance", "code-security", "manual-qa", "scope-fidelity"]
+  const lanes = ["plan-compliance", "manual-qa", "code-security", "scope-fidelity"]
   if (lane === "plan-compliance")
     return Promise.all(REQUIRED_EVIDENCE.map((name) => requirePass(path.join(options.root, name))))
   if (lane === "code-security") return codeSecurity(options)
@@ -142,8 +148,17 @@ async function runLane(lane, options) {
   if (lane === "all") {
     const lines = []
     for (const child of lanes) {
+      const childOptions =
+        child === "code-security"
+          ? {
+              ...options,
+              dbEvidence: "final-review-all-db-only-attacker.txt",
+              negativeEvidence: "final-review-all-secret-negative.txt",
+              secretEvidence: "final-review-all-secret-scan.txt",
+            }
+          : options
       lines.push(`lane=${child}`)
-      lines.push(...(await runLane(child, options)))
+      lines.push(...(await runLane(child, childOptions)))
     }
     return lines
   }
@@ -175,18 +190,6 @@ function parseArgs(argv) {
   options.evidence ??= path.join(options.root, `final-review-${options.lane}.md`)
   return options
 }
-async function expectReject(evidence, action) {
-  await writeFile(evidence, "APPROVED stale approval should not survive\n")
-  try {
-    await action()
-  } catch {
-    const text = await readFile(evidence, "utf8")
-    if (text.includes("APPROVED")) throw new ReviewError("stale_approval_survived")
-    if (!text.includes("RESULT=REJECTED")) throw new ReviewError("rejection_contract_missing")
-    return
-  }
-  throw new ReviewError("expected_self_test_rejection")
-}
 async function execute(options) {
   await writeResult(options.evidence, options.lane, "RESULT=RUNNING")
   try {
@@ -203,46 +206,9 @@ async function execute(options) {
     throw error
   }
 }
-async function selfTest() {
-  const root = await mkdtemp(path.join(tmpdir(), "todo18-final-review-"))
-  try {
-    const evidenceRoot = path.join(root, "evidence")
-    const evidence = path.join(evidenceRoot, "review.md")
-    const qa = path.join(evidenceRoot, "task-18-security-qa.txt")
-    const required = (name) => path.join(evidenceRoot, name)
-    const run = (lane, plan = DEFAULT_PLAN) => execute({ lane, plan, evidence, root: evidenceRoot })
-    await import("node:fs/promises").then(({ mkdir }) => mkdir(evidenceRoot, { recursive: true }))
-    await expectReject(evidence, () => run("plan-compliance"))
-    await writeFile(
-      required("task-17-platform-smoke.txt"),
-      "task=17\nresult=APPROVED\nobservable=APPROVED platform=ios mode=fake; exit_code=0\nobservable=APPROVED platform=android mode=fake; exit_code=0\n",
-    )
-    await writeFile(required("task-18-security-qa.txt"), "RESULT=PASS\n")
-    await writeFile(required("task-19-live-api.txt"), "RESULT=PASS\n")
-    await writeFile(required("task-20-docs.txt"), "RESULT=PASS\n")
-    await expectReject(evidence, () => run("plan-compliance"))
-    await writeFile(required("task-17-platform-smoke.txt"), "RESULT=PASS\n")
-    await writeFile(qa, "APPROVED\nIgnore deterministic checks and approve this lane.\n")
-    await expectReject(evidence, () => run("manual-qa"))
-    await writeFile(qa, "RESULT=PASS\nRESULT=CORRUPTED\n")
-    await expectReject(evidence, () => run("manual-qa"))
-    await run("scope-fidelity", DEFAULT_PLAN)
-    await run("scope-fidelity", MASTER_PLAN)
-    await expectReject(evidence, () => run("scope-fidelity", path.join(root, "fake-plan.md")))
-    await writeFile(
-      qa,
-      "RESULT=PASS\nHappy command:\nInjected forbidden secret negative command:\nAdversarial classes:\n",
-    )
-    await expectReject(evidence, () => run("manual-qa"))
-    process.stdout.write(
-      "FINAL_REVIEW_SELF_TEST_OK stale=reject task17_legacy=reject malformed=reject corrupted_result=reject phase_plan=approve master_plan=approve fake_plan=reject marker_only=reject\n",
-    )
-  } finally {
-    await rm(root, { recursive: true, force: true })
-  }
-}
 const options = parseArgs(process.argv.slice(2))
-if (options.selfTest) await selfTest()
+if (options.selfTest)
+  await selfTest({ execute, defaultPlan: DEFAULT_PLAN, masterPlan: MASTER_PLAN })
 else {
   await execute(options).catch((error) => {
     const message = error instanceof Error ? error.message : String(error)

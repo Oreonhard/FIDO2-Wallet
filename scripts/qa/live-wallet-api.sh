@@ -106,7 +106,8 @@ finalize_result() {
     evidence_line "RESULT=REJECTED"
     return 1
   fi
-  evidence_line "RESULT=APPROVED"
+  evidence_line "RESULT=PASS"
+  evidence_line "APPROVED case=$CASE"
   printf 'APPROVED case=%s evidence=%s\n' "$CASE" "$EVIDENCE"
 }
 
