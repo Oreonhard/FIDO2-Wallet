@@ -47,6 +47,7 @@ test("Given help flag When live wallet API runs Then usage exits cleanly", async
 
   assert.equal(result.exitCode, 0)
   assert.match(result.output, /live-wallet-api\.sh/u)
+  assert.match(result.output, /full-happy\|revoked-credential/u)
   assert.match(result.output, /create-unlock\|unlock-options-no-blob/u)
 })
 
@@ -253,6 +254,7 @@ test("Given live wallet shell entrypoints When pure LOC is measured Then entry a
     "scripts/qa/lib/live-wallet-lifecycle-pairing-payloads.mjs",
     "scripts/qa/lib/live-wallet-lifecycle-payloads.sh",
     "scripts/qa/lib/live-wallet-lifecycle-recovery.sh",
+    "scripts/qa/lib/live-wallet-lifecycle-revoked.sh",
     "scripts/qa/lib/live-wallet-lifecycle-rotation.sh",
     "scripts/qa/lib/live-wallet-server.sh",
     "scripts/qa/tests/helpers/live-wallet-api-material.mjs",

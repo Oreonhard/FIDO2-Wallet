@@ -52,11 +52,12 @@ source "${HELPER_DIR}/live-wallet-lifecycle-recovery.sh"
 source "${HELPER_DIR}/live-wallet-lifecycle-pairing.sh"
 source "${HELPER_DIR}/live-wallet-lifecycle-rotation.sh"
 source "${HELPER_DIR}/live-wallet-lifecycle-adversarial.sh"
+source "${HELPER_DIR}/live-wallet-lifecycle-revoked.sh"
 source "${HELPER_DIR}/live-wallet-lifecycle.sh"
 
 usage() {
   cat <<'USAGE'
-Usage: ./scripts/qa/live-wallet-api.sh --case create-unlock|unlock-options-no-blob|lifecycle-happy|lifecycle-adversarial --port PORT --evidence PATH
+Usage: ./scripts/qa/live-wallet-api.sh --case full-happy|revoked-credential|create-unlock|unlock-options-no-blob|lifecycle-happy|lifecycle-adversarial --port PORT --evidence PATH
 USAGE
 }
 
@@ -78,7 +79,7 @@ valid_port() {
 
 validate_args() {
   case "$CASE" in
-    create-unlock|unlock-options-no-blob|lifecycle-happy|lifecycle-adversarial) ;;
+    full-happy|revoked-credential|create-unlock|unlock-options-no-blob|lifecycle-happy|lifecycle-adversarial) ;;
     *) printf 'ERROR invalid --case\n' >&2; usage >&2; exit 2 ;;
   esac
   valid_port "$PORT" || { printf 'ERROR invalid --port\n' >&2; usage >&2; exit 2; }
@@ -88,11 +89,12 @@ validate_args() {
 init_live_evidence() {
   mkdir -p "$(dirname "$EVIDENCE")"
   : > "$EVIDENCE"
-  evidence_line "# Todo11 live wallet API QA"
+  evidence_line "# Todo19 live wallet API manual-surface QA"
   evidence_line "case=$CASE"
   evidence_line "port=$PORT"
   evidence_line "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   evidence_line "crypto_scope=opaque_lifecycle_storage_transition_only_not_client_crypto_validity"
+  evidence_line "transport_observable=curl_i_http_status_header_body_transcript"
 }
 
 finalize_result() {
@@ -120,6 +122,8 @@ main() {
   migrate_database
   start_live_server
   case "$CASE" in
+    full-happy) run_lifecycle_happy || true ;;
+    revoked-credential) run_revoked_credential_surface || true ;;
     create-unlock) run_create_unlock || true ;;
     unlock-options-no-blob) run_options_no_blob || true ;;
     lifecycle-happy) run_lifecycle_happy || true ;;

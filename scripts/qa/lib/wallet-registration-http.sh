@@ -15,20 +15,45 @@ http_post() {
   local path="$2"
   local token="$3"
   local body_file="$4"
+  local raw_response_file="${TMP_DIR}/${label}.response.http"
+  local header_file="${TMP_DIR}/${label}.response.headers"
   local response_file="${TMP_DIR}/${label}.response.json"
   local status
+  evidence_line "http_${label}_curl_i_invocation=curl -sS -i --max-time 10 POST http://127.0.0.1:${PORT}${path} auth=$([ -n "$token" ] && printf bearer_redacted || printf none)"
   if [ -n "$token" ]; then
-    status="$(curl -sS -o "$response_file" -w '%{http_code}' --max-time 10 \
+    status="$(curl -sS -i -o "$raw_response_file" -w '%{http_code}' --max-time 10 \
       -H 'content-type: application/json' -H "authorization: Bearer ${token}" \
       --data @"$body_file" "http://127.0.0.1:${PORT}${path}" 2>>"$EVIDENCE" || true)"
   else
-    status="$(curl -sS -o "$response_file" -w '%{http_code}' --max-time 10 \
+    status="$(curl -sS -i -o "$raw_response_file" -w '%{http_code}' --max-time 10 \
       -H 'content-type: application/json' --data @"$body_file" \
       "http://127.0.0.1:${PORT}${path}" 2>>"$EVIDENCE" || true)"
   fi
+  node --input-type=module - "$raw_response_file" "$header_file" "$response_file" <<'NODE'
+import { readFileSync, writeFileSync } from "node:fs"
+const raw = readFileSync(process.argv[2], "utf8")
+let separator = raw.lastIndexOf("\r\n\r\n")
+let separatorLength = 4
+if (separator === -1) {
+  separator = raw.lastIndexOf("\n\n")
+  separatorLength = 2
+}
+if (separator === -1) {
+  writeFileSync(process.argv[3], "")
+  writeFileSync(process.argv[4], raw)
+} else {
+  writeFileSync(process.argv[3], raw.slice(0, separator).replaceAll("\r\n", "\n"))
+  writeFileSync(process.argv[4], raw.slice(separator + separatorLength))
+}
+NODE
   LAST_STATUS="$status"
   record_status "$status"
   evidence_line "http_${label}_status=$status path=$path"
+  evidence_line "http_${label}_transcript_redacted<<HTTP"
+  sed -E 's/(set-cookie: ).*/\1[REDACTED]/I' "$header_file" >> "$EVIDENCE" || true
+  evidence_line ""
+  redact_json_file "$response_file" >> "$EVIDENCE"
+  evidence_line "HTTP"
   evidence_line "http_${label}_body_redacted<<JSON"
   redact_json_file "$response_file" >> "$EVIDENCE"
   evidence_line "JSON"

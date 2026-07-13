@@ -20,7 +20,11 @@ const REQUIRED_EVIDENCE = [
 const PLAN_CONTRACTS = [
   {
     path: DEFAULT_PLAN,
-    markers: ["fido2-prf-cloud-wallet-phase-06-qa-docs", "- [ ] 18.", "P06-F4. Scope fidelity"],
+    markers: [
+      "fido2-prf-cloud-wallet-phase-06-qa-docs",
+      ["- [ ] 18.", "- [x] 18."],
+      "P06-F4. Scope fidelity",
+    ],
   },
   {
     path: MASTER_PLAN,
@@ -106,7 +110,11 @@ async function scopeFidelity(options) {
     throw new ReviewError("fake_or_wrong_phase_plan", [options.plan])
   }
   const plan = await readFile(options.plan, "utf8")
-  const missing = contract.markers.filter((marker) => !plan.includes(marker))
+  const missing = contract.markers.filter((marker) =>
+    Array.isArray(marker)
+      ? !marker.some((alternative) => plan.includes(alternative))
+      : !plan.includes(marker),
+  )
   if (missing.length > 0) {
     throw new ReviewError("phase06_plan_contract_missing")
   }
