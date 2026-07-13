@@ -123,6 +123,45 @@ test("Given a fresh evidence path When phase scope approves Then the same run re
   }
 })
 
+test("Given a plan-declared root README change When Phase 06 scope validates Then README is in contract", async () => {
+  const root = await mkdtemp(join(tmpdir(), "phase-scope-readme-contract-"))
+  const plan = join(root, "fixture-phase-06-plan.md")
+  const ledger = join(root, "ledger.jsonl")
+
+  try {
+    await writeFile(
+      plan,
+      [
+        "- [x] 20. Docs update",
+        "  What to do / Must NOT do: `README.md`, `docs/security-model.md`를 만든다.",
+        "",
+      ].join("\n"),
+    )
+    await writeFile(
+      ledger,
+      `${JSON.stringify({
+        event: "task-completed",
+        plan,
+        task: "20",
+        changed_files: ["README.md"],
+      })}\n`,
+    )
+
+    const result = await runScope([
+      "scripts/qa/assert-phase-scope.mjs",
+      "--phase-plan",
+      plan,
+      "--ledger",
+      ledger,
+    ])
+
+    assert.equal(result.exitCode, 0, result.output)
+    assert.match(result.output, /APPROVED phase scope \(1 ledger records\)/u)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("Given current Phase 05 final-gate ledger rows When exact P05-F1 and P05-F4 gates run Then they remain non-product and pass", async () => {
   const cases = [
     [

@@ -105,7 +105,7 @@ function derivePhaseId(planPath) {
 function extractContractRoots(planText) {
   const roots = new Set()
   const pathRe =
-    /(?:^|[\s`'",(])((?:\.?[A-Za-z0-9_.-]+\/)[A-Za-z0-9_./*-]+|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.base\.json|biome\.json|compose\.yaml|\.editorconfig|\.gitignore|\.node-version)(?=$|[\s`'",).;:])/gmu
+    /(?:^|[\s`'",(])((?:\.?[A-Za-z0-9_.-]+\/)[A-Za-z0-9_./*-]+|README\.md|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.base\.json|biome\.json|compose\.yaml|\.editorconfig|\.gitignore|\.node-version)(?=$|[\s`'",).;:])/gmu
   for (const match of planText.matchAll(pathRe)) {
     const root = match[1]
       .replace(/[*].*$/u, "")
