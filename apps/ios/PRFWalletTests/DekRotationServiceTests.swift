@@ -122,6 +122,18 @@ final class DekRotationServiceTests: XCTestCase {
     XCTAssertNotEqual(unwrappedDEK, DekRotationTestSupport.oldDEK)
     XCTAssertEqual(rotated.activeKeyWrappings.map(\.credentialID), ["cred_active"])
     XCTAssertEqual(rotated.activeRecoveryWrappings.map(\.recoveryKeyID), ["recovery_active"])
+    XCTAssertEqual(
+      rotated.activeRecoveryWrappings[0].kdfSalt,
+      "LpV8E0gk5ukUP4N1NfQb2cZtcnzwahpd5pGkuYrqh54"
+    )
+    XCTAssertEqual(
+      rotated.activeRecoveryWrappings[0].kdfInfo,
+      "wallet-recovery:v1:wallet.example.test:user_rotation:wallet_rotation:2"
+    )
+    XCTAssertEqual(
+      rotated.activeRecoveryWrappings[0].wrappedDEKAad,
+      "oivwrozKyOLaPSW31v16ytKAuFa8yq3ZqwUn0fjo1mk"
+    )
     XCTAssertNil(payload.range(of: DekRotationTestSupport.plaintext))
     XCTAssertNil(payload.range(of: DekRotationTestSupport.newDEK))
   }

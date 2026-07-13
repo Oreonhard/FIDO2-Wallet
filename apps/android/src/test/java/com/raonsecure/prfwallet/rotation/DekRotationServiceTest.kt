@@ -40,6 +40,12 @@ class DekRotationServiceTest {
     assertNotEquals(fixture.blobNonce.decodeToString(), decode(rotated.encryptedBlobNonce).decodeToString())
     assertEquals(82, decode(rotated.encryptedWalletBlob).size)
     assertEquals(48, decode(rotated.activeKeyWrappings.single().wrappedDek).size)
+    assertEquals("eTUu60xHWkIYBRXq1Z7uEPxYBYq_vzB_lZm6i2_iwj4", rotated.activeRecoveryWrappings.single().kdfSalt)
+    assertEquals(
+      "wallet-recovery:v1:wallet.example.com:user_vector_01:wallet_vector_01:2",
+      rotated.activeRecoveryWrappings.single().kdfInfo,
+    )
+    assertEquals("EoyWSLtt06YbLJ0J03XGdG0smxiz8w0Kdzt09MhDbjw", rotated.activeRecoveryWrappings.single().wrappedDekAad)
     assertNoForbiddenLocalMaterial(payload, fixture)
     println(
       "TODO15_ROTATE_FRESH_OBSERVABLE Android oldBlobHash=${hash(fixture.expectedEncryptedWalletBlob)} " +

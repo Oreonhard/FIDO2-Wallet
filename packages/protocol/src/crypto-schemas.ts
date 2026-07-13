@@ -55,7 +55,9 @@ export const RecoveryWrappingAadSchema = strictObject({
   wrapping_version: WrappingVersionSchema,
   wrapping_alg: AeadAlgSchema,
   kdf_alg: KdfAlgSchema,
-  kdf_salt_hash: Sha256Base64UrlSchema,
+  kdf_salt_hash: Sha256Base64UrlSchema.describe(
+    "Base64url of the canonical SHA-256-derived recovery HKDF salt; do not hash it again",
+  ),
   kdf_info_hash: Sha256Base64UrlSchema,
   dek_id: DekIdSchema,
 })

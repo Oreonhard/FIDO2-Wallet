@@ -33,6 +33,28 @@ afterAll(async () => {
 })
 
 describe("Todo15 rotation adversarial cases", () => {
+  it("Given a native-compatible active recovery wrapping When rotation completes Then server persists it", async () => {
+    await seedTodo15Wallet(database, { secondCredential: true, recovery: true })
+    const app = await createTodo15App(database)
+    const request = rotationRequest()
+    try {
+      const response = await app.app.inject({
+        method: "POST",
+        url: `/v1/wallets/${TODO15_WALLET}/rotation/complete`,
+        headers: { authorization: `Bearer ${app.token}` },
+        payload: { ...request, activeRecoveryWrappings: [recoveryRotationPayload()] },
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(await lifecycleSnapshot(database)).toMatchObject({
+        wallet: { wallet_version: 2, dek_id: TODO15_NEW_DEK },
+        activeRecovery: [{ recovery_key_id: "recovery_todo15", active: true }],
+      })
+    } finally {
+      await app.app.close()
+    }
+  })
+
   it("Given partial failure When rotation complete runs Then all state rolls back", async () => {
     await seedTodo15Wallet(database, { secondCredential: true, recovery: true })
     const app = await createTodo15App(database)
@@ -101,6 +123,7 @@ describe("Todo15 rotation adversarial cases", () => {
 
   it.each([
     ["kdfInfo", { kdfInfo: "wallet-recovery:v1:tampered" }],
+    ["kdfSalt", { kdfSalt: HASH_32 }],
     ["wrappedDEKAad", { wrappedDEKAad: HASH_32 }],
   ] as const)("Given an active recovery wrapping When rotation complete mutates recovery %s Then HTTP 400 rejects without state changes", async (_label, mutation) => {
     await seedTodo15Wallet(database, { secondCredential: true, recovery: true })

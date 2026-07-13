@@ -8,6 +8,7 @@ import type {
 import type { CredentialId, UserId, WalletId } from "../../../../packages/protocol/src/ids.ts"
 import {
   createDekWrappingAad,
+  createRecoveryKekMetadata,
   createRecoveryWrappingAad,
   createWalletBlobAad,
   encodeBytesToBase64Url,
@@ -122,10 +123,15 @@ export function recoveryWrappingRow(input: {
   ) {
     throw new DekRotationError("invalid_aad_hash")
   }
-  const kdfInfoHash = encodeBytesToBase64Url(sha256(Buffer.from(input.wrapping.kdfInfo, "utf8")))
-  const kdfSaltHash = encodeBytesToBase64Url(
-    sha256(Buffer.from(input.wrapping.kdfSalt, "base64url")),
-  )
+  const metadata = createRecoveryKekMetadata({
+    rpId: input.rpId,
+    userId: input.userId,
+    walletId: input.walletId,
+    wrappingVersion: input.wrapping.wrappingVersion,
+  })
+  if (input.wrapping.kdfSalt !== metadata.kdfSalt || input.wrapping.kdfInfo !== metadata.kdfInfo) {
+    throw new DekRotationError("invalid_aad_hash")
+  }
   const expectedAad = encodeBytesToBase64Url(
     createRecoveryWrappingAad({
       purpose: "wallet-recovery-dek-wrap",
@@ -138,8 +144,8 @@ export function recoveryWrappingRow(input: {
       wrapping_version: input.wrapping.wrappingVersion,
       wrapping_alg: input.wrapping.wrappingAlg,
       kdf_alg: input.wrapping.kdfAlg,
-      kdf_salt_hash: kdfSaltHash,
-      kdf_info_hash: kdfInfoHash,
+      kdf_salt_hash: metadata.kdfSalt,
+      kdf_info_hash: metadata.kdfInfoHash,
       dek_id: input.request.dekId,
     }).hash,
   )
@@ -157,9 +163,9 @@ export function recoveryWrappingRow(input: {
     recovery_method_type: input.wrapping.recoveryMethodType,
     recovery_key_id: input.wrapping.recoveryKeyId,
     kdf_alg: input.wrapping.kdfAlg,
-    kdf_salt: input.wrapping.kdfSalt,
-    kdf_info: input.wrapping.kdfInfo,
-    kdf_info_hash: kdfInfoHash,
+    kdf_salt: metadata.kdfSalt,
+    kdf_info: metadata.kdfInfo,
+    kdf_info_hash: metadata.kdfInfoHash,
     wrapping_alg: input.wrapping.wrappingAlg,
     wrapping_version: input.wrapping.wrappingVersion,
     wrapped_dek: input.wrapping.wrappedDEK,
