@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import process from "node:process"
 import { ReviewError, readContract, sha256 } from "./final-review-contract.mjs"
+import { currentGitMetadata, requireTaskEvidence } from "./lib/final-review-provenance.mjs"
 import { selfTest } from "./lib/final-review-self-test.mjs"
 import { validateManualQaReceipt } from "./lib/manual-qa-manifest.mjs"
 import { runTrustedManualQaReceipt } from "./lib/manual-qa-runner.mjs"
@@ -140,8 +141,13 @@ async function scopeFidelity(options) {
 }
 async function runLane(lane, options) {
   const lanes = ["plan-compliance", "manual-qa", "code-security", "scope-fidelity"]
-  if (lane === "plan-compliance")
-    return Promise.all(REQUIRED_EVIDENCE.map((name) => requirePass(path.join(options.root, name))))
+  if (lane === "plan-compliance") {
+    const lines = []
+    for (const name of REQUIRED_EVIDENCE) {
+      lines.push(await requireTaskEvidence(path.join(options.root, name)))
+    }
+    return lines
+  }
   if (lane === "code-security") return codeSecurity(options)
   if (lane === "manual-qa") return manualQa(options)
   if (lane === "scope-fidelity") return scopeFidelity(options)
@@ -165,9 +171,10 @@ async function runLane(lane, options) {
   throw new ReviewError("unsupported_lane", [lane])
 }
 async function writeResult(evidence, lane, result, lines = []) {
+  const git = currentGitMetadata()
   await writeFile(
     evidence,
-    `${["# Todo18 final review", `lane=${lane}`, `started_at=${new Date().toISOString()}`, ...lines, result].join("\n")}\n`,
+    `${["# Todo18 final review", `lane=${lane}`, `started_at=${new Date().toISOString()}`, `git_head=${git.head}`, `git_tree=${git.tree}`, `git_diff_sha256=${git.diffSha256}`, `git_dirty_file_count=${git.dirtyFileCount}`, `git_dirty_file_list_sha256=${git.dirtyFileListSha256}`, `git_untracked_content_sha256=${git.untrackedContentSha256}`, `command=${["node", "scripts/qa/final-review.mjs", ...process.argv.slice(2)].join(" ")}`, `node=${process.version}`, ...lines, result].join("\n")}\n`,
   )
 }
 function parseArgs(argv) {

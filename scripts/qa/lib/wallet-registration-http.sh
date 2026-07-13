@@ -50,7 +50,11 @@ NODE
   record_status "$status"
   evidence_line "http_${label}_status=$status path=$path"
   evidence_line "http_${label}_transcript_redacted<<HTTP"
-  sed -E 's/(set-cookie: ).*/\1[REDACTED]/I' "$header_file" >> "$EVIDENCE" || true
+  sed -E \
+    -e 's/(set-cookie: ).*/\1[REDACTED]/I' \
+    -e 's/(authorization: ).*/\1[REDACTED]/I' \
+    -e 's/Bearer [A-Za-z0-9._~-]+/Bearer [REDACTED]/g' \
+    "$header_file" >> "$EVIDENCE" || true
   evidence_line ""
   redact_json_file "$response_file" >> "$EVIDENCE"
   evidence_line "HTTP"

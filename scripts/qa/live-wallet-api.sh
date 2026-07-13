@@ -93,8 +93,31 @@ init_live_evidence() {
   evidence_line "case=$CASE"
   evidence_line "port=$PORT"
   evidence_line "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  evidence_line "command=./scripts/qa/live-wallet-api.sh --case $CASE --port $PORT --evidence $EVIDENCE"
   evidence_line "crypto_scope=opaque_lifecycle_storage_transition_only_not_client_crypto_validity"
   evidence_line "transport_observable=curl_i_http_status_header_body_transcript"
+  record_producer_provenance
+}
+
+source_sha256() {
+  node --input-type=module - "$ROOT/$1" <<'NODE'
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
+process.stdout.write(createHash("sha256").update(readFileSync(process.argv[2], "utf8")).digest("hex"))
+NODE
+}
+
+record_producer_source() {
+  local source_path="$1"
+  evidence_line "producer_source_sha256 path=$source_path sha256=$(source_sha256 "$source_path")"
+}
+
+record_producer_provenance() {
+  evidence_line "trusted_producer=task19-live-wallet-api.v1"
+  record_producer_source "scripts/qa/live-wallet-api.sh"
+  record_producer_source "scripts/qa/lib/live-wallet-lifecycle.sh"
+  record_producer_source "scripts/qa/lib/live-wallet-flow.sh"
+  record_producer_source "scripts/qa/lib/wallet-registration-database.sh"
 }
 
 finalize_result() {

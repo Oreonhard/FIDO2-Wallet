@@ -34,7 +34,27 @@ const evidence = process.env.TODO18_SECRET_SCAN_EVIDENCE
 if (evidence === undefined || evidence.length === 0) throw new Error("missing evidence path")
 
 const seededSentinel = ["ULW", "FORBIDDEN", "PRF", "OUTPUT", "SENTINEL"].join("_")
-const secretKeys = "prfOutput|kek|KEK|rawDEK|walletDEK|walletPlaintext|seed|recoverySecret"
+const secretKeyAliases = [
+  "prfOutput",
+  "prf_output",
+  "prfoutput",
+  "kek",
+  "KEK",
+  "rawDEK",
+  "raw_dek",
+  "rawdek",
+  "walletDEK",
+  "wallet_dek",
+  "walletdek",
+  "walletPlaintext",
+  "wallet_plaintext",
+  "walletplaintext",
+  "seed",
+  "recoverySecret",
+  "recovery_secret",
+  "recoverysecret",
+]
+const secretKeys = secretKeyAliases.join("|")
 const quotedKeyValuePattern = new RegExp(
   `["']?\\b(?<key>${secretKeys})\\b["']?\\s*[:=]\\s*["'](?<value>[A-Za-z0-9_-]{16,})["']`,
   "gu",

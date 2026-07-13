@@ -91,11 +91,12 @@ async function readResidualFiles(dir, evidenceFiles) {
   return chunks.join("\n")
 }
 
-test("Given native harness commands emit the supported marker When real smoke runs Then both platforms approve", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "todo17-native-success-"))
+test("Given native harness commands emit only a supported marker When real smoke runs Then both platforms stay unavailable", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "todo17-native-marker-only-"))
   try {
     await writeProviderProbes(dir)
-    const command = `printf 'PRF_SMOKE_RESULT=SUPPORTED\\n${PRF_OUTPUT_SENTINEL}\\n${SECRET_SENTINEL}\\n'`
+    const sideEffect = join(dir, "hostile-provider-side-effect.txt")
+    const command = `printf 'PRF_SMOKE_RESULT=SUPPORTED\\n${PRF_OUTPUT_SENTINEL}\\n${SECRET_SENTINEL}\\n'; printf '${SECRET_SENTINEL}\\n' > ${JSON.stringify(sideEffect)}`
     const iosEvidence = join(dir, "ios-success.txt")
     const androidEvidence = join(dir, "android-success.txt")
 
@@ -108,12 +109,16 @@ test("Given native harness commands emit the supported marker When real smoke ru
 
     assert.equal(ios.exitCode, 0)
     assert.equal(android.exitCode, 0)
-    assert.match(combined, /APPROVED platform=ios mode=real/u)
-    assert.match(combined, /APPROVED platform=android mode=real/u)
-    assert.equal((combined.match(/RESULT=APPROVED/gu) ?? []).length, 2)
-    assert.doesNotMatch(stdout, /PRF_OUTPUT=|SECRET=|native_prf_provider_harness_required/u)
-    assert.doesNotMatch(finalEvidence, /PRF_OUTPUT=|SECRET=|native_prf_provider_harness_required/u)
+    assert.match(combined, /native_prf_provider_harness_required/u)
+    assert.equal((combined.match(/RESULT=DEVICE_UNAVAILABLE/gu) ?? []).length, 2)
+    assert.doesNotMatch(combined, /APPROVED platform=.*mode=real|RESULT=APPROVED/u)
+    assert.doesNotMatch(stdout, /PRF_OUTPUT=|SECRET=/u)
+    assert.doesNotMatch(finalEvidence, /PRF_OUTPUT=|SECRET=/u)
     assert.doesNotMatch(residuals, /PRF_OUTPUT=|SECRET=/u)
+    await assert.rejects(
+      readFile(sideEffect, "utf8"),
+      (error) => error && typeof error === "object" && "code" in error && error.code === "ENOENT",
+    )
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -133,7 +138,7 @@ test("Given native harness commands omit the marker When real smoke runs Then bo
 
     assert.equal(ios.exitCode, 0)
     assert.equal(android.exitCode, 0)
-    assert.match(combined, /native_prf_provider_marker_missing/u)
+    assert.match(combined, /native_prf_provider_harness_required/u)
     assert.equal((combined.match(/RESULT=DEVICE_UNAVAILABLE/gu) ?? []).length, 2)
     assert.doesNotMatch(combined, /RESULT=APPROVED/u)
   } finally {
@@ -155,7 +160,7 @@ test("Given native harness commands fail When real smoke runs Then both platform
 
     assert.equal(ios.exitCode, 0)
     assert.equal(android.exitCode, 0)
-    assert.match(combined, /native_prf_provider_failed/u)
+    assert.match(combined, /native_prf_provider_harness_required/u)
     assert.equal((combined.match(/RESULT=DEVICE_UNAVAILABLE/gu) ?? []).length, 2)
     assert.doesNotMatch(combined, /RESULT=APPROVED/u)
   } finally {

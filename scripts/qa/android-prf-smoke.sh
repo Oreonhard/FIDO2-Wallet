@@ -91,36 +91,9 @@ run_fake() {
   printf 'APPROVED platform=android mode=fake evidence=%s\n' "$EVIDENCE"
 }
 
-record_approved() {
-  evidence_line "native_harness=executed"
-  evidence_line "capability=prf_supported"
-  evidence_line "RESULT=APPROVED"
-  printf 'APPROVED platform=android mode=real evidence=%s\n' "$EVIDENCE"
-}
-
 run_native_harness() {
-  if [ -z "${ANDROID_PRF_SMOKE_NATIVE_COMMAND:-}" ]; then
-    record_unavailable "native_prf_provider_harness_required"
-    return 0
-  fi
-
-  local native_output
-  native_output="$(mktemp "${TMPDIR:-/tmp}/android-prf-native.XXXXXX")"
-  export PRF_SMOKE_NATIVE_EVIDENCE="$native_output"
-  if ! run_bounded bash -c "${ANDROID_PRF_SMOKE_NATIVE_COMMAND}" >"$native_output" 2>&1; then
-    unset PRF_SMOKE_NATIVE_EVIDENCE
-    rm -f "$native_output"
-    record_unavailable "native_prf_provider_failed"
-    return 0
-  fi
-  unset PRF_SMOKE_NATIVE_EVIDENCE
-  if ! grep -Fx "PRF_SMOKE_RESULT=SUPPORTED" "$native_output" >/dev/null 2>&1; then
-    rm -f "$native_output"
-    record_unavailable "native_prf_provider_marker_missing"
-    return 0
-  fi
-  rm -f "$native_output"
-  record_approved
+  evidence_line "native_harness=not_present"
+  record_unavailable "native_prf_provider_harness_required"
 }
 
 run_real() {

@@ -23,8 +23,8 @@ function createConfiguredServer(config: ServerConfig): FastifyInstance {
       const database = createDatabase(config.database)
       const rpConfig = createRpConfig({
         rpName: "PRF Wallet",
-        rpIds: ["wallet.example.test"],
-        origins: ["https://wallet.example.test"],
+        rpIds: ["wallet.example.com"],
+        origins: ["https://wallet.example.com"],
       })
       return createServer({
         mode: config.mode,

@@ -71,8 +71,226 @@ test("Given production domain artifacts When asserted Then project app identifie
 
   assert.equal(result.exitCode, 0)
   assert.match(result.output, /DOMAIN_BINDING_APPROVED/u)
+  assert.match(result.output, /production_host=wallet\.example\.com/u)
   assert.match(result.output, /ios_app_id=9TKT2BJHQF\.com\.raonsecure\.prfwallet/u)
   assert.match(result.output, /android_package=com\.raonsecure\.prfwallet/u)
+})
+
+test("Given production host has trailing dot typo When asserted Then domain binding is rejected", async () => {
+  const result = await runNode([ASSERT_SCRIPT, "--prod", "--host", "wallet.example.co."])
+
+  assert.notEqual(result.exitCode, 0)
+  assert.match(result.output, /INVALID_PRODUCTION_HOST host=wallet\.example\.co\./u)
+  assert.doesNotMatch(result.output, /DOMAIN_BINDING_APPROVED/u)
+})
+
+test("Given production server and iOS RP disagree When asserted Then domain binding is rejected", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "todo17-rp-mismatch-"))
+  try {
+    const aasa = join(dir, "apple-app-site-association")
+    const assetlinks = join(dir, "assetlinks.json")
+    const serverMain = join(dir, "main.ts")
+    const iosService = join(dir, "PRFWalletCreateUnlockService.swift")
+    await writeFile(
+      aasa,
+      `${JSON.stringify({
+        webcredentials: { apps: ["9TKT2BJHQF.com.raonsecure.prfwallet"] },
+        applinks: {
+          apps: [],
+          details: [{ appIDs: ["9TKT2BJHQF.com.raonsecure.prfwallet"] }],
+        },
+      })}\n`,
+    )
+    await writeFile(
+      assetlinks,
+      `${JSON.stringify([
+        {
+          relation: ["delegate_permission/common.get_login_creds"],
+          target: {
+            namespace: "android_app",
+            package_name: "com.raonsecure.prfwallet",
+            sha256_cert_fingerprints: [
+              "D4:52:31:0B:98:4E:B2:65:68:9B:3E:49:E0:35:C5:32:0B:13:0A:72:78:0D:03:D4:6D:1E:10:70:41:02:8A:5D",
+            ],
+          },
+        },
+      ])}\n`,
+    )
+    await writeFile(
+      serverMain,
+      'createRpConfig({ rpIds: ["wallet.example.test"], origins: ["https://wallet.example.test"] })\n',
+    )
+    await writeFile(iosService, 'rpID: String = "wallet.example.com"\n')
+
+    const result = await runNode([
+      ASSERT_SCRIPT,
+      "--aasa",
+      aasa,
+      "--assetlinks",
+      assetlinks,
+      "--server-main",
+      serverMain,
+      "--ios-service",
+      iosService,
+      "--prod",
+    ])
+
+    assert.notEqual(result.exitCode, 0)
+    assert.match(result.output, /PRODUCTION_RP_MISMATCH source=server/u)
+    assert.doesNotMatch(result.output, /DOMAIN_BINDING_APPROVED/u)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("Given expected host only appears in comments and bait strings When asserted Then production binding is rejected", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "todo17-domain-bait-"))
+  try {
+    const aasa = join(dir, "apple-app-site-association")
+    const assetlinks = join(dir, "assetlinks.json")
+    const serverMain = join(dir, "main.ts")
+    const iosService = join(dir, "PRFWalletCreateUnlockService.swift")
+    await writeFile(
+      aasa,
+      `${JSON.stringify({
+        webcredentials: { apps: ["9TKT2BJHQF.com.raonsecure.prfwallet"] },
+        applinks: {
+          apps: [],
+          details: [{ appIDs: ["9TKT2BJHQF.com.raonsecure.prfwallet"] }],
+        },
+      })}\n`,
+    )
+    await writeFile(
+      assetlinks,
+      `${JSON.stringify([
+        {
+          relation: ["delegate_permission/common.get_login_creds"],
+          target: {
+            namespace: "android_app",
+            package_name: "com.raonsecure.prfwallet",
+            sha256_cert_fingerprints: [
+              "D4:52:31:0B:98:4E:B2:65:68:9B:3E:49:E0:35:C5:32:0B:13:0A:72:78:0D:03:D4:6D:1E:10:70:41:02:8A:5D",
+            ],
+          },
+        },
+      ])}\n`,
+    )
+    await writeFile(
+      serverMain,
+      [
+        '// createRpConfig({ rpIds: ["wallet.example.com"], origins: ["https://wallet.example.com"] })',
+        "const bait = 'wallet.example.com https://wallet.example.com'",
+        'createRpConfig({ rpIds: ["wallet.example.con"], origins: ["https://wallet.example.con"] })',
+        "",
+      ].join("\n"),
+    )
+    await writeFile(
+      iosService,
+      [
+        '// rpID: String = "wallet.example.com"',
+        'let bait = "wallet.example.com"',
+        'public init(rpID: String = "wallet.example.con") { self.rpID = rpID }',
+        "",
+      ].join("\n"),
+    )
+
+    const result = await runNode([
+      ASSERT_SCRIPT,
+      "--aasa",
+      aasa,
+      "--assetlinks",
+      assetlinks,
+      "--server-main",
+      serverMain,
+      "--ios-service",
+      iosService,
+      "--prod",
+    ])
+
+    assert.notEqual(result.exitCode, 0)
+    assert.match(result.output, /PRODUCTION_RP_MISMATCH source=server/u)
+    assert.doesNotMatch(result.output, /DOMAIN_BINDING_APPROVED/u)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("Given real server structure with unrelated arrays before wrong RP call When asserted Then production binding is rejected", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "todo17-real-structure-negative-"))
+  try {
+    const serverMain = join(dir, "main.ts")
+    await writeFile(
+      serverMain,
+      [
+        'import { createRpConfig } from "./webauthn/rp-config.ts"',
+        "",
+        "function createConfiguredServer() {",
+        '  // createRpConfig({ rpIds: ["wallet.example.com"], origins: ["https://wallet.example.com"] })',
+        '  const bait = "createRpConfig({ rpIds: [\\"wallet.example.com\\"], origins: [\\"https://wallet.example.com\\"] })"',
+        "  const unrelated = {",
+        '    rpIds: ["wallet.example.com"],',
+        '    origins: ["https://wallet.example.com"],',
+        "  }",
+        "  void bait",
+        "  void unrelated",
+        "  const rpConfig = createRpConfig({",
+        '    rpName: "PRF Wallet",',
+        '    rpIds: ["wallet.example.test"],',
+        '    origins: ["https://wallet.example.test"],',
+        "  })",
+        "  return rpConfig",
+        "}",
+        "",
+      ].join("\n"),
+    )
+
+    const result = await runNode([ASSERT_SCRIPT, "--prod", "--server-main", serverMain])
+
+    assert.notEqual(result.exitCode, 0)
+    assert.match(result.output, /PRODUCTION_RP_MISMATCH source=server/u)
+    assert.doesNotMatch(result.output, /DOMAIN_BINDING_APPROVED/u)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("Given real server structure with correct RP call When asserted Then production binding is approved", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "todo17-real-structure-positive-"))
+  try {
+    const serverMain = join(dir, "main.ts")
+    await writeFile(
+      serverMain,
+      [
+        'import { createRpConfig } from "./webauthn/rp-config.ts"',
+        "",
+        "function createConfiguredServer() {",
+        '  // createRpConfig({ rpIds: ["wallet.example.test"], origins: ["https://wallet.example.test"] })',
+        '  const bait = "createRpConfig({ rpIds: [\\"wallet.example.test\\"], origins: [\\"https://wallet.example.test\\"] })"',
+        "  const unrelated = {",
+        '    rpIds: ["wallet.example.test"],',
+        '    origins: ["https://wallet.example.test"],',
+        "  }",
+        "  void bait",
+        "  void unrelated",
+        "  const rpConfig = createRpConfig({",
+        '    rpName: "PRF Wallet",',
+        '    rpIds: ["wallet.example.com"],',
+        '    origins: ["https://wallet.example.com"],',
+        "  })",
+        "  return rpConfig",
+        "}",
+        "",
+      ].join("\n"),
+    )
+
+    const result = await runNode([ASSERT_SCRIPT, "--prod", "--server-main", serverMain])
+
+    assert.equal(result.exitCode, 0)
+    assert.match(result.output, /DOMAIN_BINDING_APPROVED/u)
+    assert.match(result.output, /production_host=wallet\.example\.com/u)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 test("Given malformed JSON When asserted Then it fails without approval", async () => {

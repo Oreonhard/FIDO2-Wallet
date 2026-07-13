@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -9,6 +9,9 @@ import { promisify } from "node:util"
 const execFileAsync = promisify(execFile)
 const SECRET_SCAN_SCRIPT = "scripts/qa/secret-scan.sh"
 const RAW_SENTINEL = ["ULW", "FORBIDDEN", "PRF", "OUTPUT", "SENTINEL"].join("_")
+const rawDekSentinel = ["FORBIDDEN", "RAW", "DEK", "SENTINEL"].join("_")
+const walletDekSentinel = ["FORBIDDEN", "WALLET", "DEK", "SENTINEL"].join("_")
+const recoverySecretSentinel = ["FORBIDDEN", "RECOVERY", "SECRET", "SENTINEL"].join("_")
 
 async function runSecretScan(args, env = {}) {
   try {
@@ -65,6 +68,41 @@ test("Given injected forbidden material When secret scan runs Then it rejects wi
     assert.doesNotMatch(report, new RegExp(RAW_SENTINEL, "u"))
     assert.match(report, /value_length=/u)
     assert.match(report, /value_sha256=/u)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("Given snake_case PRF and DEK keys in an extra root When secret scan runs Then it rejects without writing raw values", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "todo18-secret-snake-case-"))
+  const evidence = join(dir, "evidence.txt")
+  const leak = join(dir, "db-dump.json")
+  try {
+    await writeFile(
+      leak,
+      `${JSON.stringify({
+        prf_output: RAW_SENTINEL,
+        raw_dek: rawDekSentinel,
+        wallet_dek: walletDekSentinel,
+        recovery_secret: recoverySecretSentinel,
+      })}\n`,
+    )
+
+    const result = await runSecretScan(["--evidence", evidence], {
+      TODO18_SECRET_SCAN_EXTRA_ROOTS: dir,
+    })
+    const report = await readFile(evidence, "utf8")
+
+    assert.notEqual(result.exitCode, 0, result.output)
+    assert.match(report, /^RESULT=REJECTED$/mu)
+    assert.match(report, /key=prf_output/u)
+    assert.match(report, /key=raw_dek/u)
+    assert.match(report, /key=wallet_dek/u)
+    assert.match(report, /key=recovery_secret/u)
+    assert.doesNotMatch(report, new RegExp(RAW_SENTINEL, "u"))
+    assert.doesNotMatch(report, new RegExp(rawDekSentinel, "u"))
+    assert.doesNotMatch(report, new RegExp(walletDekSentinel, "u"))
+    assert.doesNotMatch(report, new RegExp(recoverySecretSentinel, "u"))
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
