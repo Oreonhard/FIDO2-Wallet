@@ -14,7 +14,6 @@ export { fakeRecentAssertion, seedActiveWallet } from "./phase-05-wave1-seed.ts"
 export {
   keyWrapping,
   recoveryWrapping,
-  rotatedRecoveryWrapping,
 } from "./phase-05-wave1-wrappings.ts"
 
 export function createPostgresFeatureApp(input: {

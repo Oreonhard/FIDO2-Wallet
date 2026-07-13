@@ -14,10 +14,6 @@ import {
   createMigratedTestDatabase,
   type MigratedTestDatabase,
 } from "../schema/postgres-test-harness.ts"
-import {
-  installPostgresInsertBarrier,
-  waitUntilWalletRowLockBlocked,
-} from "./postgres-insert-barrier.ts"
 import { installPostgresWalletUpdateBarrier } from "./postgres-wallet-update-barrier.ts"
 import { ALICE, HASH_32, NONCE_12, seedUsers, seedWallet } from "./repository-fixtures.ts"
 
@@ -83,57 +79,30 @@ function walletCasInput(walletId: typeof CREATE_FIRST_WALLET, dekId: typeof CREA
 }
 
 describe("recovery wrapping wallet CAS race", () => {
-  it("Given recovery create owns the wallet lock When wallet CAS races it Then create alone wins without relabeling crypto metadata", async () => {
+  it("Given recovery create targets an initializing wallet When wallet CAS races it Then only active wallet update wins", async () => {
     const recovery = new WalletRecoveryWrappingsRepository(database)
     const wallets = new WalletsRepository(database)
-    const barrier = await installPostgresInsertBarrier(database, "recovery")
     const input = recoveryInput(CREATE_FIRST_WALLET, CREATE_FIRST_DEK)
 
-    try {
-      const createPromise = recovery.create(input)
-      await barrier.waitUntilBlocked()
-      const walletUpdatePromise = wallets.compareAndSwap(
-        walletCasInput(CREATE_FIRST_WALLET, CREATE_FIRST_DEK),
-      )
-      await waitUntilWalletRowLockBlocked(database, "recovery")
-      await barrier.release()
-      const [created, walletUpdate] = await Promise.all([createPromise, walletUpdatePromise])
-      const wallet = await wallets.findById(ALICE, CREATE_FIRST_WALLET)
-      const active = await recovery.findActiveForWallet(ALICE, CREATE_FIRST_WALLET)
+    const [created, walletUpdate] = await Promise.all([
+      recovery.create(input),
+      wallets.compareAndSwap(walletCasInput(CREATE_FIRST_WALLET, CREATE_FIRST_DEK)),
+    ])
+    const wallet = await wallets.findById(ALICE, CREATE_FIRST_WALLET)
+    const active = await recovery.findActiveForWallet(ALICE, CREATE_FIRST_WALLET)
 
-      expect(created).toBe(true)
-      expect(walletUpdate).toEqual({ kind: "conflict_or_not_found" })
-      expect(wallet).toMatchObject({
-        walletVersion: 1,
-        encryptedBlob: null,
-        encryptedBlobNonce: null,
-        encryptedBlobAadHash: null,
-        dekId: null,
-        status: "initializing",
-      })
-      expect(active).toHaveLength(1)
-      expect(active[0]).toMatchObject({
-        walletVersion: 1,
-        dekId: input.dekId,
-        recoveryKeyId: input.recoveryKeyId,
-        kdfAlg: input.kdfAlg,
-        kdfSalt: input.kdfSalt,
-        kdfInfo: input.kdfInfo,
-        kdfInfoHash: input.kdfInfoHash,
-        wrappingAlg: input.wrappingAlg,
-        wrappingVersion: input.wrappingVersion,
-        wrappedDek: input.wrappedDek,
-        wrappedDekNonce: input.wrappedDekNonce,
-        wrappedDekAadHash: input.wrappedDekAadHash,
-        active: true,
-      })
-    } finally {
-      await barrier.release()
-      await barrier.cleanup()
-    }
+    expect(created).toBe(false)
+    expect(walletUpdate).toEqual({ kind: "updated", walletVersion: 2 })
+    expect(wallet).toMatchObject({
+      walletVersion: 2,
+      encryptedBlob: `ciphertext-${CREATE_FIRST_WALLET}`,
+      dekId: CREATE_FIRST_DEK,
+      status: "active",
+    })
+    expect(active).toEqual([])
   })
 
-  it("Given wallet CAS owns the wallet lock When recovery create races it Then CAS alone wins and stale material is not inserted", async () => {
+  it("Given wallet CAS is pending When recovery create races it Then CAS alone wins and stale material is not inserted", async () => {
     const recovery = new WalletRecoveryWrappingsRepository(database)
     const wallets = new WalletsRepository(database)
     const barrier = await installPostgresWalletUpdateBarrier(database)
@@ -145,7 +114,6 @@ describe("recovery wrapping wallet CAS race", () => {
       )
       await barrier.waitUntilBlocked()
       const createPromise = recovery.create(input)
-      await waitUntilWalletRowLockBlocked(database, "wallet_update")
       await barrier.release()
       const [walletUpdate, created] = await Promise.all([walletUpdatePromise, createPromise])
       const wallet = await wallets.findById(ALICE, CAS_FIRST_WALLET)

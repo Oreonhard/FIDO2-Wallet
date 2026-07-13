@@ -21,16 +21,19 @@ import { FakeClock } from "./fake-clock.ts"
 import { ORIGIN, RP_ID } from "./wallet-init-registration-fixture.ts"
 
 export const RECOVERY_USER_ID = UserIdSchema.parse("user_alice")
+export const RECOVERY_OTHER_USER_ID = UserIdSchema.parse("user_bob")
 export const RECOVERY_WALLET_ID = WalletIdSchema.parse("wallet_recovery_aad")
 export const RECOVERY_DEK_ID = DekIdSchema.parse("dek_todo8")
 
 export async function initializeRecoveryDatabase(database: Kysely<Database>): Promise<void> {
   await new UsersRepository(database).create({ id: RECOVERY_USER_ID })
+  await new UsersRepository(database).create({ id: RECOVERY_OTHER_USER_ID })
 }
 
 export async function createPostgresRecoveryFixture(database: Kysely<Database>): Promise<{
   readonly app: FastifyInstance
   readonly token: string
+  readonly otherToken: string
   readonly walletId: WalletId
 }> {
   await database.deleteFrom("webauthn_challenges").execute()
@@ -80,6 +83,12 @@ export async function createPostgresRecoveryFixture(database: Kysely<Database>):
       expiresAtMs: clock.nowMs() + 600_000,
     })
   ).token
+  const otherToken = (
+    await provider.issueDevSession({
+      userId: RECOVERY_OTHER_USER_ID,
+      expiresAtMs: clock.nowMs() + 600_000,
+    })
+  ).token
   const rpConfig = createRpConfig({ rpName: "PRF Wallet", rpIds: [RP_ID], origins: [ORIGIN] })
   return {
     app: createServer({
@@ -89,6 +98,7 @@ export async function createPostgresRecoveryFixture(database: Kysely<Database>):
       recovery: { service: createPostgresRecoveryWrappingService({ database, clock, rpConfig }) },
     }),
     token,
+    otherToken,
     walletId: RECOVERY_WALLET_ID,
   }
 }

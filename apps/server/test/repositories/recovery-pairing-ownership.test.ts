@@ -11,6 +11,7 @@ import {
 } from "../../src/pairing/schema-types.ts"
 import { AuditEventsRepository } from "../../src/repositories/audit-events-repository.ts"
 import { WalletRecoveryWrappingsRepository } from "../../src/repositories/wallet-recovery-wrappings-repository.ts"
+import { WalletsRepository } from "../../src/repositories/wallets-repository.ts"
 import { WebAuthnCredentialsRepository } from "../../src/repositories/webauthn-credentials-repository.ts"
 import { FakeClock } from "../helpers/fake-clock.ts"
 import {
@@ -38,6 +39,20 @@ beforeAll(async () => {
   database = fixture.database
   await seedUsers(database)
   await seedWallet(database)
+  await new WalletsRepository(database).completeInitial({
+    userId: ALICE,
+    walletId: WALLET,
+    expectedWalletVersion: 1,
+    ciphertext: {
+      encryptedBlob: "wallet-primary-ciphertext",
+      encryptedBlobNonce: NONCE_12,
+      encryptedBlobAadHash: HASH_32,
+      blobVersion: 1,
+      aeadAlg: "AES-GCM-256",
+      dekId: DEK,
+    },
+    status: "active",
+  })
   await new WebAuthnCredentialsRepository(database).create({
     id: CREDENTIAL,
     userId: ALICE,

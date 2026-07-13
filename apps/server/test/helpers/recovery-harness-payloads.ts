@@ -7,6 +7,7 @@ import {
 import {
   CredentialIdSchema,
   DekIdSchema,
+  type UserId,
   UserIdSchema,
   type WalletId,
   WrappingVersionSchema,
@@ -30,19 +31,20 @@ const RECOVERY_HKDF_SALT_LABEL = "wallet-recovery-kek-salt:v1"
 
 export function recoveryWrappingPayload(
   walletId: WalletId,
-  options: { readonly walletVersion?: number } = {},
+  options: { readonly walletVersion?: number; readonly userId?: UserId } = {},
 ) {
   const walletVersion = options.walletVersion ?? 1
+  const userId = options.userId ?? USER_ID
   const kdfSalt = encodeBytesToBase64Url(
-    sha256(Buffer.from(`${RECOVERY_HKDF_SALT_LABEL}${RP_ID}${USER_ID}${walletId}`)),
+    sha256(Buffer.from(`${RECOVERY_HKDF_SALT_LABEL}${RP_ID}${userId}${walletId}`)),
   )
-  const kdfInfo = `wallet-recovery:v1:${RP_ID}:${USER_ID}:${walletId}:1`
+  const kdfInfo = `wallet-recovery:v1:${RP_ID}:${userId}:${walletId}:1`
   const kdfInfoHash = encodeBytesToBase64Url(sha256(Buffer.from(kdfInfo)))
   const wrappedDEKAad = encodeBytesToBase64Url(
     createRecoveryWrappingAad({
       purpose: "wallet-recovery-dek-wrap",
       rp_id: RP_ID,
-      user_id: USER_ID,
+      user_id: userId,
       wallet_id: walletId,
       recovery_key_id: "recovery_primary",
       recovery_method_type: "random_code",

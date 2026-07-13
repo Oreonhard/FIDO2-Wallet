@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify"
 import type { Kysely } from "kysely"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { RecoveryOptionsResponseSchema } from "../../../../packages/protocol/src/future-schemas.ts"
+import type { WalletId } from "../../../../packages/protocol/src/ids.ts"
 import {
   createDekWrappingAad,
   encodeBytesToBase64Url,
@@ -12,6 +13,7 @@ import {
   createPostgresRecoveryFixture,
   initializeRecoveryDatabase,
   RECOVERY_DEK_ID,
+  RECOVERY_OTHER_USER_ID,
   RECOVERY_USER_ID,
   recoveryState,
 } from "../helpers/recovery-canonical-postgres-fixture.ts"
@@ -26,6 +28,12 @@ import {
 
 let fixture: MigratedTestDatabase | undefined
 let database: Kysely<Database>
+
+type RecoveryLifecycleFixture = {
+  readonly token: string
+  readonly otherToken: string
+  readonly walletId: WalletId
+}
 
 beforeAll(async () => {
   fixture = await createMigratedTestDatabase()
@@ -48,6 +56,70 @@ describe("recovery canonical AAD postgres", () => {
       expect(response.statusCode).toBe(200)
       expect(response.json()).toMatchObject({ stored: true })
       expect(after).toEqual({ ...before, recoveryRows: 1 })
+    } finally {
+      await fixture.app.close()
+    }
+  })
+
+  it.each([
+    [
+      "inactive wallet",
+      async (fixture: RecoveryLifecycleFixture) => {
+        await database
+          .updateTable("wallets")
+          .set({
+            status: "revoked",
+            encrypted_blob: null,
+            encrypted_blob_nonce: null,
+            encrypted_blob_aad_hash: null,
+            blob_version: null,
+            aead_alg: null,
+            dek_id: null,
+          })
+          .where("id", "=", fixture.walletId)
+          .execute()
+        return recoveryWrappingPayload(fixture.walletId)
+      },
+      (fixture: RecoveryLifecycleFixture) => fixture.token,
+    ],
+    [
+      "noncurrent DEK",
+      async (fixture: RecoveryLifecycleFixture) => {
+        await database
+          .updateTable("wallets")
+          .set({ dek_id: "dek_noncurrent_owner" })
+          .where("id", "=", fixture.walletId)
+          .execute()
+        return recoveryWrappingPayload(fixture.walletId)
+      },
+      (fixture: RecoveryLifecycleFixture) => fixture.token,
+    ],
+    [
+      "stale wallet version",
+      async (fixture: RecoveryLifecycleFixture) =>
+        recoveryWrappingPayload(fixture.walletId, { walletVersion: 2 }),
+      (fixture: RecoveryLifecycleFixture) => fixture.token,
+    ],
+    [
+      "cross-user token",
+      async (fixture: RecoveryLifecycleFixture) =>
+        recoveryWrappingPayload(fixture.walletId, { userId: RECOVERY_OTHER_USER_ID }),
+      (fixture: RecoveryLifecycleFixture) => fixture.otherToken,
+    ],
+  ] as const)("Given %s When recovery wrapping is stored through HTTP Then PostgreSQL rejects with no rows", async (_scenario, payloadFor, tokenFor) => {
+    const fixture = await createPostgresRecoveryFixture(database)
+    const before = await recoveryState(database, fixture.walletId)
+
+    try {
+      const response = await postWrapping(
+        { ...fixture, token: tokenFor(fixture) },
+        await payloadFor(fixture),
+      )
+      const after = await recoveryState(database, fixture.walletId)
+
+      expect(response.statusCode).toBe(409)
+      expect(response.json()).toMatchObject({ error: { code: "recovery_conflict" } })
+      expect(after).toEqual(before)
     } finally {
       await fixture.app.close()
     }

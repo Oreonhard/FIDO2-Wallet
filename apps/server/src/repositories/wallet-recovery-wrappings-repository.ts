@@ -72,16 +72,9 @@ export class WalletRecoveryWrappingsRepository {
   }
 
   async create(input: RecoveryWrappingWrite): Promise<boolean> {
-    return this.#database.transaction().execute(async (transaction) => {
-      const ownsWalletVersion = await lockOwnedWalletAtVersion(transaction, {
-        userId: input.userId,
-        walletId: input.walletId,
-        expectedWalletVersion: input.walletVersion,
-      })
-      if (!ownsWalletVersion) return false
-      await insertWrapping(transaction, input)
-      return true
-    })
+    return this.#database
+      .transaction()
+      .execute((transaction) => insertForCurrentActiveWallet(transaction, input))
   }
 
   async replaceActive(
@@ -147,4 +140,35 @@ export class WalletRecoveryWrappingsRepository {
       active: row.active,
     }))
   }
+}
+
+async function insertForCurrentActiveWallet(
+  transaction: Transaction<Database>,
+  input: RecoveryWrappingWrite,
+): Promise<boolean> {
+  const inserted = await sql<{ readonly id: string }>`
+    insert into wallet_recovery_wrappings (
+      id, user_id, wallet_id, wallet_version, dek_id, recovery_method_type, recovery_key_id,
+      kdf_alg, kdf_salt, kdf_info, kdf_info_hash, wrapping_alg, wrapping_version, wrapped_dek,
+      wrapped_dek_nonce, wrapped_dek_aad_hash, active, revoked_at
+    )
+    select
+      ${input.id}, ${input.userId}, ${input.walletId}, ${input.walletVersion}, ${input.dekId},
+      ${input.recoveryMethodType}, ${input.recoveryKeyId}, ${input.kdfAlg}, ${input.kdfSalt},
+      ${input.kdfInfo}, ${input.kdfInfoHash}, ${input.wrappingAlg}, ${input.wrappingVersion},
+      ${input.wrappedDek}, ${input.wrappedDekNonce}, ${input.wrappedDekAadHash}, true, null
+    from (
+      select 1
+      from wallets
+      where id = ${input.walletId}
+        and user_id = ${input.userId}
+        and wallet_version = ${input.walletVersion}
+        and status = 'active'
+        and dek_id = ${input.dekId}
+      for update
+    ) current_wallet
+    on conflict do nothing
+    returning id
+  `.execute(transaction)
+  return inserted.rows.length === 1
 }
